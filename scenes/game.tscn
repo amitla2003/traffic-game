@@ -1,0 +1,118 @@
+[gd_scene format=3 uid="uid://dp25fm6hnon47"]
+
+[ext_resource type="Script" uid="uid://dlpx1rxkj03ek" path="res://scripts/camera_follow.gd" id="1_lbhrr"]
+[ext_resource type="PackedScene" uid="uid://d0rdjttksmgln" path="res://scenes/player.tscn" id="1_uwrxv"]
+[ext_resource type="Script" uid="uid://tk1k00wnyxkb" path="res://scripts/killzone.gd" id="3_lbhrr"]
+[ext_resource type="PackedScene" uid="uid://evktl2474hku" path="res://scenes/killzone.tscn" id="3_lnu2h"]
+[ext_resource type="Script" uid="uid://bxp3i4cnonh8y" path="res://addons/road-generator/nodes/road_manager.gd" id="6_gee14"]
+[ext_resource type="PackedScene" uid="uid://4ta5bgvj23vb" path="res://scenes/traffic_truck.tscn" id="6_p57ef"]
+[ext_resource type="Script" uid="uid://cph7euje06kel" path="res://addons/road-generator/nodes/road_container.gd" id="7_0tnpc"]
+[ext_resource type="Script" uid="uid://difs1qg4mpcpw" path="res://addons/road-generator/nodes/road_point.gd" id="8_vtaks"]
+[ext_resource type="Script" uid="uid://clags5rg24svb" path="res://scripts/traffic_spawner.gd" id="9_0tnpc"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_lnu2h"]
+sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+ground_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+
+[sub_resource type="Sky" id="Sky_lbhrr"]
+sky_material = SubResource("ProceduralSkyMaterial_lnu2h")
+
+[sub_resource type="Environment" id="Environment_iywne"]
+background_mode = 2
+sky = SubResource("Sky_lbhrr")
+glow_enabled = true
+
+[sub_resource type="WorldBoundaryShape3D" id="WorldBoundaryShape3D_fgud4"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fgud4"]
+
+[node name="Game" type="Node3D" unique_id=514020432]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=108491607]
+environment = SubResource("Environment_iywne")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1908574249]
+transform = Transform3D(-0.8660254, -0.43301278, 0.25, 0, 0.49999997, 0.86602545, -0.50000006, 0.75, -0.43301266, 0, 5.5710034, 10.496769)
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1245311798 node_paths=PackedStringArray("target")]
+transform = Transform3D(1, 0, 0, 0, 0.76604444, 0.6427876, 0, -0.6427876, 0.76604444, 0, 4.1890287, 5.7484875)
+script = ExtResource("1_lbhrr")
+target = NodePath("../Player")
+
+[node name="Killzone" parent="." unique_id=799412647 instance=ExtResource("3_lnu2h")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.7619061, 0)
+script = ExtResource("3_lbhrr")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Killzone" unique_id=896198025]
+shape = SubResource("WorldBoundaryShape3D_fgud4")
+
+[node name="CSGBox3D" type="CSGBox3D" parent="." unique_id=1434969198]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.381248, -1.127451, 0)
+use_collision = true
+size = Vector3(19.951172, 1, 16.950195)
+material = SubResource("StandardMaterial3D_fgud4")
+
+[node name="Player" parent="." unique_id=581180066 instance=ExtResource("1_uwrxv")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6412544, 0.5731189, 1.8845463)
+
+[node name="Truck" parent="." unique_id=571118789 instance=ExtResource("6_p57ef")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -34.9156, 0.46376848, 18.567411)
+
+[node name="RoadManager" type="Node3D" parent="." unique_id=1913821945]
+script = ExtResource("6_gee14")
+collision_layer = 2
+collision_mask = 1
+metadata/_custom_type_script = "uid://bxp3i4cnonh8y"
+
+[node name="RoadContainer" type="Node3D" parent="RoadManager" unique_id=1183631772]
+script = ExtResource("7_0tnpc")
+use_lowpoly_preview = true
+generate_ai_lanes = true
+edge_containers = Array[NodePath]([NodePath(""), NodePath("")])
+edge_rp_targets = Array[NodePath]([NodePath(""), NodePath("")])
+edge_rp_target_dirs = Array[int]([-1, -1])
+edge_rp_locals = Array[NodePath]([NodePath("RP_001"), NodePath("RP_004")])
+edge_rp_local_dirs = Array[int]([0, 1])
+metadata/_custom_type_script = "uid://cph7euje06kel"
+
+[node name="RP_001" type="Node3D" parent="RoadManager/RoadContainer" unique_id=1455076589]
+transform = Transform3D(0.49624583, 0, 0.86818206, 0, 1, 0, -0.86818206, 0, 0.49624583, 6.0944667, 0, 3.8524134)
+script = ExtResource("8_vtaks")
+traffic_dir = Array[int]([2, 1, 1, 1, 1])
+lanes = Array[int]([5, 4, 3, 3, 2])
+next_mag = 21.205002
+prior_pt_init = NodePath("../RP_002")
+
+[node name="RP_002" type="Node3D" parent="RoadManager/RoadContainer" unique_id=355496667]
+transform = Transform3D(0.9999973, 0, 0.0023266755, 0, 1, 0, -0.0023266755, 0, 0.9999973, -59.79377, 0, -40.696762)
+script = ExtResource("8_vtaks")
+traffic_dir = Array[int]([2, 2, 1, 1, 1])
+lanes = Array[int]([2, 4, 4, 3, 2])
+prior_mag = 35.676968
+next_mag = 21.205002
+prior_pt_init = NodePath("../RP_003")
+next_pt_init = NodePath("../RP_001")
+
+[node name="RP_003" type="Node3D" parent="RoadManager/RoadContainer" unique_id=1394335027]
+transform = Transform3D(0.9962194, 0, 0.0868729, 0, 1, 0, -0.0868729, 0, 0.9962194, -62.981697, 0, -111.97945)
+script = ExtResource("8_vtaks")
+traffic_dir = Array[int]([2, 2, 2, 1, 1, 1])
+lanes = Array[int]([2, 3, 4, 4, 3, 2])
+prior_mag = 89.02688
+next_mag = 35.676968
+prior_pt_init = NodePath("../RP_004")
+next_pt_init = NodePath("../RP_002")
+
+[node name="RP_004" type="Node3D" parent="RoadManager/RoadContainer" unique_id=829838192]
+transform = Transform3D(0.44073218, 0, -0.8976387, 0, 1, 0, 0.8976387, 0, 0.44073218, 41.819405, 1.9073486e-06, -255.92343)
+script = ExtResource("8_vtaks")
+traffic_dir = Array[int]([2, 2, 2, 1, 1, 1])
+lanes = Array[int]([2, 3, 4, 4, 3, 2])
+prior_mag = 89.02688
+next_mag = 89.02688
+next_pt_init = NodePath("../RP_003")
+
+[node name="TrafficSpawner" type="Node" parent="." unique_id=71187715]
+script = ExtResource("9_0tnpc")
+spawn_interval = 1.0

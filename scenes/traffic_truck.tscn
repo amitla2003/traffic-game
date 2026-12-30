@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://4ta5bgvj23vb"]
+
+[ext_resource type="PackedScene" uid="uid://3nwpdhxh41u1" path="res://assets/Vehicle Models/garbage-truck.glb" id="2_1xhee"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fgud4"]
+size = Vector3(1.2150879, 0.96484375, 3.1113281)
+
+[sub_resource type="BoxMesh" id="BoxMesh_fgud4"]
+
+[node name="Garbage Truck" type="CharacterBody3D" unique_id=581180066]
+collision_layer = 4
+collision_mask = 7
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=122899824]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6494143, -0.0005340576)
+shape = SubResource("BoxShape3D_fgud4")
+
+[node name="garbage-truck" parent="." unique_id=90241616 instance=ExtResource("2_1xhee")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="garbage-truck" unique_id=734557716]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7044683e-09, 0.7952859, -0.04237418)
+mesh = SubResource("BoxMesh_fgud4")

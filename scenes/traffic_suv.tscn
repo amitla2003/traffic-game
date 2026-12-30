@@ -1,0 +1,32 @@
+[gd_scene format=3 uid="uid://bh62lmyc01cym"]
+
+[ext_resource type="Script" uid="uid://7ycfhn3vfcqy" path="res://scripts/traffic_suv.gd" id="1_f03kv"]
+[ext_resource type="PackedScene" uid="uid://bwi610siropl5" path="res://assets/Vehicle Models/suv.glb" id="1_veu8d"]
+[ext_resource type="Script" uid="uid://uwkx2tk6pt6u" path="res://addons/road-generator/nodes/road_lane_agent.gd" id="2_agent"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fgud4"]
+size = Vector3(1.1083984, 1.0722656, 2.3730469)
+
+[node name="TrafficSUV" type="Node3D" groups=["traffic"]]
+script = ExtResource("1_f03kv")
+speed = 16.485
+
+[node name="road_lane_agent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_agent")
+
+[node name="VehicleBody" type="CharacterBody3D" parent="."]
+collision_layer = 4
+collision_mask = 7
+
+[node name="suv" parent="VehicleBody" instance=ExtResource("1_veu8d")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="VehicleBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6894845, 0.068359375)
+shape = SubResource("BoxShape3D_fgud4")
+
+[node name="RayCast3D" type="RayCast3D" parent="VehicleBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, -1.1)
+target_position = Vector3(0, 0, -4)
+collision_mask = 5

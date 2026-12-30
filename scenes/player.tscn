@@ -1,0 +1,25 @@
+[gd_scene format=3 uid="uid://d0rdjttksmgln"]
+
+[ext_resource type="Script" uid="uid://c7lp1ww7cx67u" path="res://scripts/player.gd" id="1_g2els"]
+[ext_resource type="PackedScene" uid="uid://q0w43abwvu0f" path="res://assets/Vehicle Models/hatchback-sports.glb" id="2_qhqgy"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_fgud4"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fgud4"]
+size = Vector3(0.92285156, 0.96484375, 2.5907288)
+
+[node name="Player" type="CharacterBody3D" unique_id=581180066]
+collision_layer = 1
+collision_mask = 7
+script = ExtResource("1_g2els")
+
+[node name="hatchback-sports" parent="." unique_id=1860577062 instance=ExtResource("2_qhqgy")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="hatchback-sports" unique_id=734557716]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.52528167, 0)
+mesh = SubResource("BoxMesh_fgud4")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=122899824]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6494143, -0.0005340576)
+shape = SubResource("BoxShape3D_fgud4")

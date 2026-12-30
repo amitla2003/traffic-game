@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://dhxqwmf8faxip"]
+
+[ext_resource type="PackedScene" uid="uid://bxyoi8cnuf67x" path="res://assets/Roads/GLB format/road-straight.glb" id="1_mgycf"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_fgud4"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8esyq"]
+size = Vector3(6.013672, 0.13891602, 5.9677734)
+
+[node name="RoadTile" type="AnimatableBody3D" unique_id=36662558]
+
+[node name="road-straight2" parent="." unique_id=1060194657 instance=ExtResource("1_mgycf")]
+transform = Transform3D(-2.6226832e-07, 0, 6, 0, 1, 0, -6, 0, -2.6226832e-07, 0, 0, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="road-straight2" unique_id=1275766621]
+transform = Transform3D(0.5, 0, 0, 0, 1, 0, 0, 0, 0.5, 0, 0, 0)
+mesh = SubResource("PlaneMesh_fgud4")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=500418569]
+shape = SubResource("BoxShape3D_8esyq")
