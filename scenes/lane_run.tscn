@@ -5,6 +5,8 @@
 [ext_resource type="Script" path="res://scripts/lane_traffic.gd" id="3_traffic"]
 [ext_resource type="Script" path="res://scripts/lane_car.gd" id="4_car"]
 [ext_resource type="PackedScene" path="res://assets/Vehicle Models/hatchback-sports.glb" id="5_model"]
+[ext_resource type="Script" path="res://scripts/lane_drops.gd" id="6_drops"]
+[ext_resource type="Script" path="res://scripts/skid_marks.gd" id="7_skid"]
 
 [sub_resource type="Environment" id="Environment_day"]
 background_mode = 1
@@ -29,6 +31,31 @@ rings = 4
 transparency = 1
 shading_mode = 0
 albedo_color = Color(1, 1, 1, 0.55)
+
+[sub_resource type="SphereMesh" id="SphereMesh_flame"]
+radius = 0.11
+height = 0.22
+radial_segments = 6
+rings = 3
+
+[sub_resource type="StandardMaterial3D" id="Material_flame"]
+shading_mode = 0
+albedo_color = Color(1, 0.62, 0.16, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh_bubble"]
+radius = 1.0
+height = 2.0
+
+[sub_resource type="StandardMaterial3D" id="Material_bubble"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.75, 0.93, 1, 0.12)
+rim_enabled = true
+
+[sub_resource type="LabelSettings" id="Label_small"]
+font_size = 26
+outline_size = 9
+outline_color = Color(0.1, 0.14, 0.2, 1)
 
 [sub_resource type="LabelSettings" id="Label_big"]
 font_size = 64
@@ -58,6 +85,12 @@ script = ExtResource("2_road")
 [node name="Traffic" type="Node3D" parent="."]
 script = ExtResource("3_traffic")
 
+[node name="Drops" type="Node3D" parent="."]
+script = ExtResource("6_drops")
+
+[node name="SkidMarks" type="MultiMeshInstance3D" parent="."]
+script = ExtResource("7_skid")
+
 [node name="Car" type="Node3D" parent="."]
 script = ExtResource("4_car")
 
@@ -66,17 +99,41 @@ script = ExtResource("4_car")
 [node name="Model" parent="Car/Body" instance=ExtResource("5_model")]
 rotation_degrees = Vector3(0, 180, 0)
 
+[node name="Flames" type="CPUParticles3D" parent="Car/Body"]
+position = Vector3(0, 0.35, 1.45)
+material_override = SubResource("Material_flame")
+emitting = false
+amount = 30
+lifetime = 0.22
+mesh = SubResource("SphereMesh_flame")
+emission_shape = 3
+emission_box_extents = Vector3(0.35, 0.03, 0.03)
+direction = Vector3(0, 0, 1)
+spread = 8.0
+gravity = Vector3(0, 0, 0)
+initial_velocity_min = 5.0
+initial_velocity_max = 9.0
+scale_amount_min = 0.7
+scale_amount_max = 1.5
+
+[node name="Bubble" type="MeshInstance3D" parent="Car"]
+visible = false
+transform = Transform3D(1.05, 0, 0, 0, 1, 0, 0, 0, 1.75, 0, 0.55, 0)
+material_override = SubResource("Material_bubble")
+cast_shadow = 0
+mesh = SubResource("SphereMesh_bubble")
+
 [node name="Smoke" type="CPUParticles3D" parent="Car"]
 position = Vector3(0, 0.15, 1.1)
 material_override = SubResource("Material_puff")
 emitting = false
-amount = 24
-lifetime = 0.5
+amount = 40
+lifetime = 0.6
 mesh = SubResource("SphereMesh_puff")
 emission_shape = 3
 emission_box_extents = Vector3(0.6, 0.05, 0.1)
-direction = Vector3(0, 0.4, 1)
-spread = 25.0
+direction = Vector3(0, 0.12, 1)
+spread = 7.0
 gravity = Vector3(0, 1, 0)
 initial_velocity_min = 3.0
 initial_velocity_max = 6.0
@@ -110,12 +167,30 @@ text = "0 km/h"
 label_settings = SubResource("Label_medium")
 horizontal_alignment = 1
 
+[node name="Powers" type="Label" parent="Screen"]
+unique_name_in_owner = true
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 150.0
+offset_bottom = 186.0
+label_settings = SubResource("Label_small")
+horizontal_alignment = 1
+
+[node name="Warning" type="Label" parent="Screen"]
+unique_name_in_owner = true
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 192.0
+offset_bottom = 228.0
+label_settings = SubResource("Label_small")
+horizontal_alignment = 1
+
 [node name="Message" type="Label" parent="Screen"]
 unique_name_in_owner = true
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 170.0
-offset_bottom = 250.0
+offset_top = 232.0
+offset_bottom = 290.0
 label_settings = SubResource("Label_medium")
 horizontal_alignment = 1
 
@@ -159,8 +234,9 @@ autowrap_mode = 3
 unique_name_in_owner = true
 offset_left = 20.0
 offset_top = 24.0
-offset_right = 200.0
-offset_bottom = 84.0
+offset_right = 160.0
+offset_bottom = 96.0
 focus_mode = 0
 theme_override_font_sizes/font_size = 22
-text = "Lane help: on"
+text = "Lane help:
+snap"

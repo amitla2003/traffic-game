@@ -3,7 +3,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://tests/lane_run_check.gd
 
 const STEP := 1.0 / 60.0
-const EXPECTED_CHECKS := 15
+const EXPECTED_CHECKS := 41
 
 var game: Node3D
 var failures: int = 0
@@ -25,6 +25,10 @@ func _run_checks() -> void:
 	_check_speed()
 	_check_drift()
 	_check_contact()
+	_check_wheels()
+	_check_lane_changes()
+	_check_garbage_truck()
+	_check_powers()
 	_check_touch()
 	_check_always_a_way_through()
 	# A script error stops a check halfway, so also count that all of them ran.
@@ -42,10 +46,15 @@ func expect(ok: bool, what: String) -> void:
 
 func fresh(traffic: bool = false) -> void:
 	game.car.held.clear()
-	game.car.return_to_lane = true
+	game.car.lane_help = LaneCar.LaneHelp.SNAP
 	game.start()
 	if not traffic:
 		game.traffic._next_row = INF
+
+
+## Leaves only one stretch of road, so lane changes don't get in the way.
+func plain_road(left: int = -1, right: int = 1) -> void:
+	game.road._sections = [LaneRoad.Section.new(-INF, left, right), LaneRoad.Section.new(1e9, left, right)] as Array[LaneRoad.Section]
 
 
 func drive(seconds: float) -> void:
@@ -61,19 +70,46 @@ func _check_steering() -> void:
 	expect(halfway > 0.4 and halfway < 2.0, "a lane change is gradual (%.2f m after 0.3 s)" % halfway)
 	game.car.release(LaneCar.RIGHT)
 	drive(1.5)
-	expect(absf(game.car.position.x - 2.2) < 0.05, "lane help on: the car settles in the next lane (%.2f)" % game.car.position.x)
+	expect(absf(game.car.position.x - 2.2) < 0.05, "lane help snap: the car settles in the next lane (%.2f)" % game.car.position.x)
+
 	fresh()
-	game.car.return_to_lane = false
+	game.car.lane_help = LaneCar.LaneHelp.STRAIGHT
 	game.car.press(LaneCar.RIGHT)
 	drive(0.2)
 	game.car.release(LaneCar.RIGHT)
 	drive(0.5)
 	var left_at: float = game.car.position.x
 	drive(2.0)
-	expect(absf(game.car.position.x - left_at) < 0.01 and absf(left_at) > 0.2 and absf(left_at - 2.2) > 0.2, "lane help off: the car stays between lanes (%.2f)" % left_at)
+	expect(absf(game.car.position.x - left_at) < 0.01 and absf(left_at) > 0.2 and absf(left_at - 2.2) > 0.2, "lane help straighten: the car stays between lanes (%.2f)" % left_at)
+	expect(absf(game.car.body.rotation.y) < 0.01, "lane help straighten: the car faces forward")
+
+	fresh()
+	plain_road(-2, 2)
+	game.car.lane_help = LaneCar.LaneHelp.OFF
+	game.car.press(LaneCar.RIGHT)
+	drive(0.12)
+	game.car.release(LaneCar.RIGHT)
+	drive(0.5)
+	left_at = game.car.position.x
+	drive(1.0)
+	var moved: float = game.car.position.x - left_at
+	expect(moved > 0.5 and game.car.body.rotation.y < -0.03, "lane help off: the car keeps going the way it was pointed (%.2f m in 1 s)" % moved)
 	game.car.press(LaneCar.LEFT)
-	drive(3.0)
-	expect(absf(game.car.position.x) <= game.road.half_width() and absf(game.car.body.rotation.y) < PI / 2.0, "the car can't leave the road or turn around")
+	drive(0.12)
+	game.car.release(LaneCar.LEFT)
+	drive(0.5)
+	left_at = game.car.position.x
+	drive(1.0)
+	expect(absf(game.car.position.x - left_at) < 0.3, "lane help off: steering back straightens it (%.2f m in 1 s)" % (game.car.position.x - left_at))
+	game.car.press(LaneCar.LEFT)
+	drive(4.0)
+	expect(game.car.position.x >= game.road.edge(-1, game.car.distance) and absf(game.car.body.rotation.y) < PI / 2.0, "the car can't leave the road or turn around")
+
+	var seen: Array[String] = []
+	for i in 3:
+		game._next_lane_help()
+		seen.append(game.lane_button.text)
+	expect("snap" in seen[0] and "straighten" in seen[1] and "off" in seen[2], "the button goes through the three lane help modes")
 
 
 func _check_speed() -> void:
@@ -89,32 +125,53 @@ func _check_speed() -> void:
 
 func _check_drift() -> void:
 	fresh()
+	plain_road()
 	drive(20.0)
 	var before: float = game.car.speed
 	game.car.press(LaneCar.RIGHT)
+	drive(0.1)
 	game.car.press(LaneCar.LEFT)
-	drive(0.15)
-	expect(game.car.drifting and game.car.position.x > 0.0, "holding right and adding left drifts to the right")
-	expect(before - game.car.speed > 0.5, "a drift costs more speed than steering (%.2f)" % (before - game.car.speed))
-	drive(0.12)
+	drive(0.5)
+	expect(game.car.drifting and game.car.position.x > 0.3, "holding right and adding left drifts to the right (%.2f m)" % game.car.position.x)
+	expect(game.car.body.rotation.y < -0.45, "the car points sideways in a drift (%.0f degrees)" % rad_to_deg(-game.car.body.rotation.y))
+	expect(before - game.car.speed > 1.5, "a drift costs more speed than steering (%.2f)" % (before - game.car.speed))
+	# Without a screen the marks can't be read back, so this counts how many were laid down.
+	var marks: int = game.skid_marks._next
+	expect(marks > 10 and marks < SkidMarks.MARKS, "a drift leaves tyre marks (%d)" % marks)
+	drive(0.5)
+	var early: float = game._drift_points
 	game.car.release(LaneCar.LEFT)
 	game.car.release(LaneCar.RIGHT)
 	drive(0.1)
-	expect(not game.car.drifting and game.combo > 1, "a finished drift raises the combo")
+	expect(not game.car.drifting and game.combo > 1 and early > 60.0, "a finished drift gives points and raises the combo")
+	drive(1.5)
+	expect(absf(game.car.body.rotation.y) < 0.03, "the car straightens again after a drift")
+
+	var times: Array[float] = []
+	for start: float in [0.0, -2.2]:
+		fresh()
+		plain_road()
+		drive(15.0)
+		game.car.position.x = start
+		game.car.press(LaneCar.RIGHT)
+		game.car.press(LaneCar.LEFT)
+		drive(6.0)
+		times.append(game.car.drift_time)
+	expect(times[0] > 1.2 and times[1] > 2.5, "a drift can be held (%.1f s from the middle, %.1f s from the far lane)" % times)
 
 
-func _place(x: float, ahead: float) -> void:
-	game.traffic._add_vehicle(x, game.car.distance + ahead)
+func _place(lane: int, ahead: float) -> LaneTraffic.Vehicle:
+	return game.traffic._add_vehicle(LaneTraffic.KINDS[0], lane, game.car.distance + ahead, game.road)
 
 
 func _check_contact() -> void:
 	fresh()
-	_place(0.0, 12.0)
+	_place(0, 12.0)
 	drive(4.0)
 	expect(not game.running, "driving into the back of a vehicle ends the run")
 	fresh()
 	drive(12.0)
-	_place(2.2, 3.0)
+	_place(1, 3.0)
 	drive(0.1)
 	var before: float = game.car.speed
 	var points: float = game.score
@@ -122,11 +179,165 @@ func _check_contact() -> void:
 	drive(0.3)
 	expect(game.running and game.car.speed < before * 0.85 and game.score < points, "scraping a side costs speed and score, and the run goes on")
 	fresh()
-	game.car.return_to_lane = false
+	game.car.lane_help = LaneCar.LaneHelp.STRAIGHT
 	game.car.position.x = 0.6
-	_place(2.2, 8.0)
+	_place(1, 8.0)
 	drive(3.0)
 	expect(game.running and game.combo > 1, "passing close to a vehicle is a near miss")
+
+
+func _check_wheels() -> void:
+	fresh()
+	var kinds := LaneTraffic.KINDS.duplicate()
+	kinds.append(LaneTraffic.GARBAGE_TRUCK)
+	var right := true
+	for kind in kinds:
+		if game.traffic._add_vehicle(kind, 0, 60.0, game.road).wheels.size() != 4:
+			right = false
+	expect(right, "every vehicle has four turning wheels")
+	fresh()
+	var suv := _place(0, 60.0)
+	var spare: Node3D = suv.node.find_child("wheel-back", true, false)
+	var before := spare.basis
+	drive(0.5)
+	expect(spare.basis.is_equal_approx(before), "the spare wheel on the back doesn't turn")
+
+
+func _check_lane_changes() -> void:
+	var counts := {}
+	var smooth := true
+	var ends := 0
+	var kept := true
+	for round_number in 6:
+		seed(50 + round_number)
+		fresh()
+		var road: LaneRoad = game.road
+		var last := Vector2(road.edge(-1, 0.0), road.edge(1, 0.0))
+		for i in 900:
+			var at := i * 6.0
+			road.step(at)
+			var lanes := road.lanes_between(at, at)
+			counts[lanes.y - lanes.x + 1] = true
+			var edges := Vector2(road.edge(-1, at), road.edge(1, at))
+			if absf(edges.x - last.x) > 0.5 or absf(edges.y - last.y) > 0.5:
+				smooth = false
+			last = edges
+	expect(counts.has(2) and counts.has(5) and not counts.has(1) and not counts.has(6), "the road has 2 to 5 lanes along the way (seen: %s)" % str(counts.keys()))
+	expect(smooth, "lanes appear and disappear gradually")
+
+	for mode: int in 3:
+		seed(9)
+		fresh()
+		game.car.lane_help = mode
+		game.road._sections = [LaneRoad.Section.new(-INF, -1, 1), LaneRoad.Section.new(114.0, -1, 0), LaneRoad.Section.new(1e9, -1, 0)] as Array[LaneRoad.Section]
+		game.car.position.x = 2.2
+		var warned := false
+		for i in 60 * 14:
+			game.step(STEP)
+			warned = warned or "go left" in game.warning_label.text
+			if game.car.position.x + game.car.half_width > game.road.edge(1, game.car.distance) + 0.01:
+				kept = false
+		if warned and game.running and game.car.position.x < 0.6:
+			ends += 1
+	expect(ends == 3 and kept, "a lane that ends gives a warning and eases the car into the next one, in all three modes")
+
+
+func _check_garbage_truck() -> void:
+	var trash := 0
+	var powers := 0
+	var fair := true
+	var warned := true
+	var in_time := true
+	for round_number in 8:
+		seed(300 + round_number)
+		fresh()
+		plain_road()
+		game.car._cruise = 14.0 + round_number * 4.0
+		game.traffic._next_truck = 0.0
+		game.traffic._next_row = game.car.distance + 129.0
+		game.traffic._add_row(game.car, game.road)
+		game.traffic._next_row = INF
+		var truck: LaneTraffic.Vehicle = null
+		for vehicle in game.traffic.vehicles:
+			if vehicle.is_garbage_truck:
+				truck = vehicle
+		game.car.position.x = game.road.lane_x(truck.open_lane)
+		var known: Array[LaneDrops.Drop] = []
+		var round_powers := 0
+		for i in 60 * 20:
+			game.step(STEP)
+			for drop in game.drops.drops:
+				if drop in known:
+					continue
+				known.append(drop)
+				if "Garbage truck" not in game.warning_label.text:
+					warned = false
+				if (drop.distance - game.car.distance) / game.car.speed < 1.4:
+					in_time = false
+				if drop.is_trash:
+					trash += 1
+					if absf(drop.x - game.road.lane_x(truck.open_lane)) < 0.1:
+						fair = false
+				else:
+					round_powers += 1
+		powers += round_powers
+		if round_powers == 0:
+			fair = false
+	expect(trash >= 16 and powers >= 8, "garbage trucks throw trash and powerups (%d and %d from 8 trucks)" % [trash, powers])
+	expect(fair, "every truck throws a powerup, and no trash in the lane that leads past it")
+	expect(warned and in_time, "there is a warning first, and at least 1.4 s to react")
+
+	fresh()
+	drive(5.0)
+	var before: float = game.car.speed
+	_drop(true, LaneDrops.Power.SHIELD)
+	drive(1.5)
+	expect(game.running and game.car.speed < before * 0.95 and game.drops.drops.is_empty(), "hitting trash costs speed, and the run goes on")
+
+
+func _drop(is_trash: bool, power: LaneDrops.Power, ahead: float = 20.0) -> void:
+	var drop: LaneDrops.Drop = game.drops._add_drop(is_trash, power, game.car.position.x, game.car.distance + ahead, Vector3(0, 1, 0), game.car)
+	drop.flight = 1.0
+
+
+func _check_powers() -> void:
+	fresh()
+	_drop(false, LaneDrops.Power.SHIELD)
+	drive(2.0)
+	expect(game.car.shield and game.car.bubble.visible and "Shield" in game.powers_label.text, "picking up a shield shows it around the car and on screen")
+	_place(0, 12.0)
+	drive(3.0)
+	expect(game.running and not game.car.shield, "the shield survives one crash")
+	_place(0, 12.0)
+	drive(4.0)
+	expect(not game.running, "the next crash ends the run")
+
+	fresh()
+	drive(5.0)
+	var before: float = game.car.speed
+	_drop(false, LaneDrops.Power.TURBO)
+	drive(1.2)
+	_place(0, 25.0)
+	_drop(true, LaneDrops.Power.SHIELD, 30.0)
+	drive(1.5)
+	expect(game.running and game.car.speed > before + 10.0 and game.traffic.vehicles.is_empty() and game.drops.drops.is_empty(), "turbo is faster and smashes through vehicles and trash")
+	drive(3.0)
+	expect(not game.car.is_smashing() and game.car.speed < before + 6.0, "turbo wears off")
+
+	fresh()
+	drive(5.0)
+	_drop(false, LaneDrops.Power.DOUBLE)
+	drive(1.5)
+	var points: float = game.score
+	var from: float = game.car.distance
+	drive(1.0)
+	var rate: float = (game.score - points) / (game.car.distance - from)
+	expect(absf(rate - 2.0) < 0.01, "double points counts twice (%.2f per metre)" % rate)
+	drive(11.0)
+	points = game.score
+	from = game.car.distance
+	drive(1.0)
+	expect(absf((game.score - points) / (game.car.distance - from) - 1.0) < 0.01, "double points wears off")
 
 
 func _touch(finger: int, down: bool, at: Vector2) -> void:
@@ -157,36 +368,52 @@ func _check_touch() -> void:
 ## A simple driver that always heads for the open lane. If it can't get far, the traffic isn't fair.
 func _check_always_a_way_through() -> void:
 	var worst := INF
+	var crashes := 0
+	var scrapes: Array[int] = [0]
+	var count_scrape := func() -> void: scrapes[0] += 1
+	game.traffic.scraped.connect(count_scrape)
+	var on_road := true
+	var trucks := 0
 	for round_number in 12:
 		seed(100 + round_number)
 		fresh(true)
+		var truck: LaneTraffic.Vehicle = null
 		for i in 60 * 120:
 			if not game.running:
 				break
+			# The powerups must not be what keeps it alive.
+			game.car.shield = false
+			game.car.turbo_left = 0.0
 			_steer_to_opening()
 			game.step(STEP)
+			for vehicle in game.traffic.vehicles:
+				if vehicle.is_garbage_truck and vehicle != truck:
+					truck = vehicle
+					trucks += 1
+				var x: float = vehicle.node.position.x
+				if x - 0.7 < game.road.edge(-1, vehicle.distance) or x + 0.7 > game.road.edge(1, vehicle.distance):
+					on_road = false
 		worst = minf(worst, game.car.distance)
 		if not game.running:
+			crashes += 1
 			print("      round %d crashed at %d m, speed %.1f" % [round_number, game.car.distance, game.car.speed])
-	expect(worst > 3000.0, "12 runs of two minutes: a careful driver always gets through (shortest %d m)" % worst)
+	game.traffic.scraped.disconnect(count_scrape)
+	expect(crashes == 0 and scrapes[0] == 0 and worst > 2000.0, "12 runs of two minutes: a careful driver never touches a vehicle (%d crashes, %d scrapes, shortest %d m)" % [crashes, scrapes[0], worst])
+	expect(on_road, "traffic never drives where a lane has ended")
+	expect(trucks >= 36, "garbage trucks keep coming (%d in 24 minutes)" % trucks)
 
 
 func _steer_to_opening() -> void:
 	var car: LaneCar = game.car
 	var road: LaneRoad = game.road
-	# Find the next row that isn't behind us, and the lane it leaves open.
+	# Find the next row that isn't behind us, and the lane that leads past it.
 	var row := INF
+	var lane := road.nearest_lane(car.position.x, road.lanes_between(car.distance, car.distance + 40.0))
 	for vehicle in game.traffic.vehicles:
-		if vehicle.distance + vehicle.half_length + car.half_length > car.distance:
-			row = minf(row, vehicle.distance)
-	var target := car.position.x
-	for lane in road.lane_count:
-		var free := true
-		for vehicle in game.traffic.vehicles:
-			if absf(vehicle.distance - row) < 0.5 and absf(vehicle.node.position.x - road.lane_x(lane)) < 0.1:
-				free = false
-		if free and (target == car.position.x or absf(road.lane_x(lane) - car.position.x) < absf(target - car.position.x)):
-			target = road.lane_x(lane)
+		if vehicle.distance + vehicle.half_length + car.half_length > car.distance and vehicle.distance < row:
+			row = vehicle.distance
+			lane = vehicle.open_lane
+	var target := road.lane_x(lane)
 	car.held.clear()
 	if absf(target - car.position.x) > 1.0:
 		car.press(LaneCar.RIGHT if target > car.position.x else LaneCar.LEFT)
