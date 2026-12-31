@@ -83,6 +83,7 @@ environment = SubResource("Environment_day")
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-52, 35, 0)
 light_energy = 1.1
+shadow_opacity = 0.5
 shadow_enabled = true
 directional_shadow_max_distance = 60.0
 

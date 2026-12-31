@@ -17,12 +17,34 @@ const OUTER_LANE := 2
 const FEWEST_LANES := 2
 ## How far ahead the lane changes are decided. Traffic needs to know them early.
 const PLAN_AHEAD := 700.0
-const BUILDINGS: Array[PackedScene] = [
+const TOWN: Array[PackedScene] = [
 	preload("res://assets/Buildings/building-a.glb"),
+	preload("res://assets/Buildings/building-b.glb"),
 	preload("res://assets/Buildings/building-c.glb"),
+	preload("res://assets/Buildings/building-d.glb"),
 	preload("res://assets/Buildings/building-e.glb"),
 	preload("res://assets/Buildings/building-f.glb"),
+	preload("res://assets/Buildings/building-g.glb"),
+	preload("res://assets/Buildings/building-h.glb"),
+	preload("res://assets/Buildings/building-i.glb"),
+	preload("res://assets/Buildings/building-j.glb"),
+	preload("res://assets/Buildings/building-k.glb"),
 ]
+const DOWNTOWN: Array[PackedScene] = [
+	preload("res://assets/Buildings/building-l.glb"),
+	preload("res://assets/Buildings/building-m.glb"),
+	preload("res://assets/Buildings/building-n.glb"),
+	preload("res://assets/Buildings/building-skyscraper-a.glb"),
+	preload("res://assets/Buildings/building-skyscraper-b.glb"),
+	preload("res://assets/Buildings/building-skyscraper-c.glb"),
+	preload("res://assets/Buildings/building-skyscraper-d.glb"),
+	preload("res://assets/Buildings/building-skyscraper-e.glb"),
+]
+## The city changes between town and downtown after this many pieces.
+const DISTRICT := 40
+const BUILDING_SCALE := 6.0
+## The pavement between the road and the buildings.
+const PAVEMENT := 3.4
 const CONE := preload("res://assets/Vehicle Models/cone.glb")
 const WHITE := Color("f4f4f0")
 
@@ -47,11 +69,18 @@ class LaneEnd:
 	var start: float
 
 
+## A building with the room it takes up.
+class Building:
+	var scene: PackedScene
+	var node: Node3D
+	var depth: float
+
+
 class Piece:
 	var node: Node3D
 	var index: int
 	var sides: Dictionary[int, Node3D] = {}
-	var buildings: Dictionary[int, Node3D] = {}
+	var buildings: Dictionary[int, Building] = {}
 	var dashes: Array[Node3D] = []
 	var arrow: Node3D
 	var sign_post: Node3D
@@ -67,6 +96,8 @@ class Piece:
 
 var _pieces: Array[Piece] = []
 var _sections: Array[Section] = []
+## Buildings that aren't on the road right now, to use again.
+var _spare: Dictionary[PackedScene, Array] = {}
 var _materials: Dictionary[Color, StandardMaterial3D] = {}
 
 
@@ -199,11 +230,72 @@ func _dress(piece: Piece, index: int) -> void:
 		var lean := Vector3((near_x - far_x) / PIECE_LENGTH, 0, 1)
 		piece.sides[side].transform = Transform3D(
 			Basis(Vector3.RIGHT, Vector3.UP, lean), Vector3((near_x + far_x) / 2.0, 0, 0))
-		piece.buildings[side].position.x = side * (maxf(side * near_x, side * far_x) + 6.2)
+		_place_building(piece, side, index)
+		var building := piece.buildings[side]
+		building.node.position.x = side * (maxf(side * near_x, side * far_x) + PAVEMENT + building.depth / 2.0)
 	for dash in piece.dashes:
 		var at := centre - dash.position.z
 		dash.visible = dash.position.x > edge(-1, at) + 0.7 and dash.position.x < edge(1, at) - 0.7
 	_dress_warning(piece, centre, near, far)
+
+
+## Always the same building for the same place, and never the same one twice in a row.
+func _pick_building(index: int, side: int) -> PackedScene:
+	var district := floori(index / float(DISTRICT))
+	var kinds := TOWN if posmod(district, 2) == 0 else DOWNTOWN
+	var round_number := floori(index / float(kinds.size()))
+	return kinds[posmod(index * 5 + round_number * 2 + district + (3 if side > 0 else 0), kinds.size())]
+
+
+func _place_building(piece: Piece, side: int, index: int) -> void:
+	var scene := _pick_building(index, side)
+	var old: Building = piece.buildings.get(side)
+	if old:
+		if old.scene == scene:
+			return
+		piece.node.remove_child(old.node)
+		_spare[old.scene].append(old)
+	if scene not in _spare:
+		_spare[scene] = []
+	var building: Building = _spare[scene].pop_back() if not _spare[scene].is_empty() else _build_building(scene)
+	building.node.rotation.y = -side * PI / 2.0
+	piece.node.add_child(building.node)
+	piece.buildings[side] = building
+
+
+func _build_building(scene: PackedScene) -> Building:
+	var building := Building.new()
+	building.scene = scene
+	building.node = scene.instantiate()
+	var size := model_size(building.node)
+	# Wide buildings are a bit smaller, so they stay on their own piece.
+	var scaling := minf(BUILDING_SCALE, (PIECE_LENGTH - 0.3) / size.x)
+	building.node.scale = Vector3.ONE * scaling
+	building.node.position.y = 0.1
+	building.depth = size.z * scaling
+	return building
+
+
+## The size of a model, all its parts together.
+static func model_size(model: Node3D) -> Vector3:
+	var box := AABB()
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var place := part.transform
+		var parent := part.get_parent() as Node3D
+		while parent and parent != model:
+			place = parent.transform * place
+			parent = parent.get_parent() as Node3D
+		var part_box := place * part.get_aabb()
+		box = part_box if box.size == Vector3.ZERO else box.merge(part_box)
+	return box.size
+
+
+## Buildings that aren't on the road aren't part of the scene, so clean them up here.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for buildings: Array in _spare.values():
+			for building: Building in buildings:
+				building.node.free()
 
 
 func _dress_warning(piece: Piece, centre: float, near: float, far: float) -> void:
@@ -246,13 +338,6 @@ func _build_piece(number: int) -> Piece:
 		_add_box(border, Vector3(0.35, 0.3, PIECE_LENGTH), Vector3(side * 0.3, 0.05, 0), Color("c9c6bd"))
 		var pavement := Color("a9b89a") if number % 2 == 0 else Color("9fae90")
 		_add_box(border, Vector3(24.0, 0.1, PIECE_LENGTH), Vector3(side * 12.4, 0.05, 0), pavement)
-		var kind := (number * 3 + (1 if side > 0 else 0)) % BUILDINGS.size()
-		var building: Node3D = BUILDINGS[kind].instantiate()
-		building.scale = Vector3.ONE * 6.0
-		building.position.y = 0.1
-		building.rotation.y = -side * PI / 2.0
-		piece.node.add_child(building)
-		piece.buildings[side] = building
 	piece.arrow = _build_arrow()
 	piece.node.add_child(piece.arrow)
 	_build_sign(piece)

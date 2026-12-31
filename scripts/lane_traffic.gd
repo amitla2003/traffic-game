@@ -21,6 +21,15 @@ const KINDS: Array[Dictionary] = [
 	{"scene": preload("res://assets/Vehicle Models/suv.glb"), "name": "an SUV", "half_width": 0.7, "half_length": 1.3},
 	{"scene": preload("res://assets/Vehicle Models/taxi.glb"), "name": "a taxi", "half_width": 0.7, "half_length": 1.3},
 	{"scene": preload("res://assets/Vehicle Models/van.glb"), "name": "a van", "half_width": 0.7, "half_length": 1.3},
+	{"scene": preload("res://assets/Vehicle Models/sedan.glb"), "name": "a sedan", "half_width": 0.7, "half_length": 1.22},
+	{"scene": preload("res://assets/Vehicle Models/sedan-sports.glb"), "name": "a sports car", "half_width": 0.62, "half_length": 1.22},
+	{"scene": preload("res://assets/Vehicle Models/suv-luxury.glb"), "name": "a big SUV", "half_width": 0.7, "half_length": 1.37},
+	{"scene": preload("res://assets/Vehicle Models/truck.glb"), "name": "a pickup truck", "half_width": 0.7, "half_length": 1.42},
+	{"scene": preload("res://assets/Vehicle Models/truck-flat.glb"), "name": "a flatbed pickup", "half_width": 0.7, "half_length": 1.32},
+	{"scene": preload("res://assets/Vehicle Models/delivery.glb"), "name": "a delivery truck", "half_width": 0.7, "half_length": 1.57},
+	{"scene": preload("res://assets/Vehicle Models/delivery-flat.glb"), "name": "a flatbed truck", "half_width": 0.7, "half_length": 1.57},
+	{"scene": preload("res://assets/Vehicle Models/police.glb"), "name": "a police car", "half_width": 0.7, "half_length": 1.5, "rare": true},
+	{"scene": preload("res://assets/Vehicle Models/ambulance.glb"), "name": "an ambulance", "half_width": 0.7, "half_length": 1.57, "rare": true},
 ]
 const GARBAGE_TRUCK := {
 	"scene": preload("res://assets/Vehicle Models/garbage-truck.glb"), "name": "a garbage truck", "half_width": 0.75, "half_length": 1.7,
@@ -148,7 +157,7 @@ func _add_row(car: LaneCar, road: LaneRoad) -> void:
 			row.append(_add_vehicle(FIRE_TRUCK, blocked[i], _next_row, road))
 			_next_fire_truck = _next_row + randf_range(fire_truck_every_min, fire_truck_every_max)
 		elif i == 0 or randf() < lerpf(0.2, 0.85, hardness):
-			row.append(_add_vehicle(KINDS.pick_random(), blocked[i], _next_row, road))
+			row.append(_add_vehicle(_pick_kind(), blocked[i], _next_row, road))
 		else:
 			free_lanes.append(blocked[i])
 	for vehicle in row:
@@ -159,6 +168,13 @@ func _add_row(car: LaneCar, road: LaneRoad) -> void:
 	# The car will be a bit faster by the time it gets here.
 	var closing := maxf(car.speed + 3.0 - speed, 6.0)
 	_next_row += closing * lerpf(row_time_easy, row_time_hard, hardness) + 3.4
+
+
+func _pick_kind() -> Dictionary:
+	var kind: Dictionary = KINDS.pick_random()
+	if kind.get("rare", false) and randf() < 0.6:
+		kind = KINDS.pick_random()
+	return kind
 
 
 func _add_vehicle(kind: Dictionary, lane: int, at: float, road: LaneRoad) -> Vehicle:

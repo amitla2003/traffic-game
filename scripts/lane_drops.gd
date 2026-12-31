@@ -265,7 +265,8 @@ func _remove(drop: Drop, side: int) -> void:
 	KnockAway.send(drop.node, side)
 
 
-## A tied bag, an old tyre or a fallen bin: dull and flat on the road, unlike the powerups.
+## A tied bag, an old tyre or a fallen bin. Light against the dark road, so it is easy to see
+## without telling colours apart, and flat on the ground, unlike the powerups.
 func _build_trash() -> Node3D:
 	var trash := Node3D.new()
 	match randi() % 4:
@@ -274,16 +275,18 @@ func _build_trash() -> Node3D:
 			tyre.rotation.z = PI / 2.0
 			tyre.position.y = 0.18
 			trash.add_child(tyre)
+			var hub := _add_mesh(trash, _cylinder(0.17, 0.17, 0.04), Color("eef1f4"), false)
+			hub.position.y = 0.36
 		1:
-			var bin := _add_mesh(trash, _cylinder(0.27, 0.34, 0.85), Color("7d858f"), false)
+			var bin := _add_mesh(trash, _cylinder(0.27, 0.34, 0.85), Color("d5dbe1"), false)
 			bin.rotation.z = PI / 2.0
 			bin.position.y = 0.33
-			var lid := _add_mesh(trash, _cylinder(0.36, 0.36, 0.07), Color("59616b"), false)
+			var lid := _add_mesh(trash, _cylinder(0.36, 0.36, 0.07), Color("eef1f4"), false)
 			lid.position = Vector3(0.62, 0.04, 0.3)
 		_:
-			var bag := _add_mesh(trash, _ball(0.42), Color("23272e"), false)
+			var bag := _add_mesh(trash, _ball(0.42), Color("eef1f4"), false)
 			bag.position.y = 0.33
-			var knot := _add_mesh(trash, _ball(0.13), Color("4b525c"), false)
+			var knot := _add_mesh(trash, _ball(0.13), Color("3a4049"), false)
 			knot.position.y = 0.72
 	return trash
 
