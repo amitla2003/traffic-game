@@ -14,6 +14,7 @@ config/name="Traffic Game"
 run/main_scene="res://scenes/lane_run.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
+config/quit_on_go_back=false
 
 [display]
 

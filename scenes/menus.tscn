@@ -1,0 +1,217 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/menus.gd" id="1_menus"]
+[ext_resource type="Theme" path="res://scenes/menu_theme.tres" id="2_theme"]
+
+[sub_resource type="LabelSettings" id="Label_title"]
+font_size = 68
+outline_size = 14
+outline_color = Color(0.1, 0.14, 0.2, 1)
+
+[sub_resource type="LabelSettings" id="Label_text"]
+font_size = 28
+outline_size = 8
+outline_color = Color(0.1, 0.14, 0.2, 1)
+
+[sub_resource type="LabelSettings" id="Label_results"]
+font_size = 36
+outline_size = 10
+outline_color = Color(0.1, 0.14, 0.2, 1)
+
+[node name="Menus" type="CanvasLayer"]
+process_mode = 3
+layer = 2
+script = ExtResource("1_menus")
+
+[node name="Shade" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("2_theme")
+color = Color(0.06, 0.09, 0.14, 0.62)
+
+[node name="Start" type="CenterContainer" parent="Shade"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Box" type="VBoxContainer" parent="Shade/Start"]
+custom_minimum_size = Vector2(500, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Shade/Start/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(500, 100)
+layout_mode = 2
+text = "Traffic Game"
+label_settings = SubResource("Label_title")
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Best" type="Label" parent="Shade/Start/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(500, 50)
+layout_mode = 2
+text = ""
+label_settings = SubResource("Label_text")
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Play" type="Button" parent="Shade/Start/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+theme_type_variation = &"MainButton"
+text = "Play"
+
+[node name="StartSettings" type="Button" parent="Shade/Start/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+text = "Settings"
+
+[node name="Pause" type="CenterContainer" parent="Shade"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Box" type="VBoxContainer" parent="Shade/Pause"]
+custom_minimum_size = Vector2(500, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="PauseTitle" type="Label" parent="Shade/Pause/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(500, 90)
+layout_mode = 2
+text = "Paused"
+label_settings = SubResource("Label_title")
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Continue" type="Button" parent="Shade/Pause/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+theme_type_variation = &"MainButton"
+text = "Continue"
+
+[node name="Restart" type="Button" parent="Shade/Pause/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+text = "Restart"
+
+[node name="PauseSettings" type="Button" parent="Shade/Pause/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+text = "Settings"
+
+[node name="PauseMenu" type="Button" parent="Shade/Pause/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+text = "Main menu"
+
+[node name="Settings" type="CenterContainer" parent="Shade"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Box" type="VBoxContainer" parent="Shade/Settings"]
+custom_minimum_size = Vector2(500, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="SettingsTitle" type="Label" parent="Shade/Settings/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(500, 90)
+layout_mode = 2
+text = "Settings"
+label_settings = SubResource("Label_title")
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="LaneHelp" type="Button" parent="Shade/Settings/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+text = "Lane help: snap"
+
+[node name="LaneHelpText" type="Label" parent="Shade/Settings/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(500, 84)
+layout_mode = 2
+text = ""
+label_settings = SubResource("Label_text")
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Vibration" type="Button" parent="Shade/Settings/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+text = "Vibration: on"
+
+[node name="Back" type="Button" parent="Shade/Settings/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+theme_type_variation = &"MainButton"
+text = "Back"
+
+[node name="Results" type="CenterContainer" parent="Shade"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Box" type="VBoxContainer" parent="Shade/Results"]
+custom_minimum_size = Vector2(500, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="ResultsText" type="Label" parent="Shade/Results/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(500, 250)
+layout_mode = 2
+text = ""
+label_settings = SubResource("Label_results")
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Again" type="Button" parent="Shade/Results/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+theme_type_variation = &"MainButton"
+text = "Drive again"
+
+[node name="ResultsMenu" type="Button" parent="Shade/Results/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+text = "Main menu"

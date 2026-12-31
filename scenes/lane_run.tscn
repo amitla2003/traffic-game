@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://scripts/lane_drops.gd" id="6_drops"]
 [ext_resource type="Script" path="res://scripts/skid_marks.gd" id="7_skid"]
 [ext_resource type="Script" path="res://scripts/water_drops.gd" id="8_water"]
+[ext_resource type="PackedScene" path="res://scenes/menus.tscn" id="9_menus"]
+[ext_resource type="Theme" path="res://scenes/menu_theme.tres" id="10_theme"]
 
 [sub_resource type="Environment" id="Environment_day"]
 background_mode = 1
@@ -241,34 +243,14 @@ horizontal_alignment = 1
 vertical_alignment = 2
 autowrap_mode = 3
 
-[node name="Results" type="ColorRect" parent="Screen"]
-unique_name_in_owner = true
-visible = false
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-color = Color(0.06, 0.09, 0.14, 0.62)
-
-[node name="ResultsText" type="Label" parent="Screen/Results"]
-unique_name_in_owner = true
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 30.0
-offset_right = -30.0
-label_settings = SubResource("Label_medium")
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 3
-
-[node name="LaneButton" type="Button" parent="Screen"]
+[node name="PauseButton" type="Button" parent="Screen"]
 unique_name_in_owner = true
 offset_left = 20.0
 offset_top = 24.0
-offset_right = 160.0
-offset_bottom = 96.0
+offset_right = 100.0
+offset_bottom = 104.0
 focus_mode = 0
-theme_override_font_sizes/font_size = 22
-text = "Lane help:
-snap"
+theme = ExtResource("10_theme")
+text = "II"
+
+[node name="Menus" parent="." instance=ExtResource("9_menus")]

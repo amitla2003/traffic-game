@@ -4,7 +4,7 @@ extends SceneTree
 ## Run half: add "-- rules" or "-- runs" at the end. The halves can run at the same time.
 
 const STEP := 1.0 / 60.0
-const EXPECTED_CHECKS := {"rules": 50, "runs": 5}
+const EXPECTED_CHECKS := {"rules": 62, "runs": 5}
 
 var game: Node3D
 var failures: int = 0
@@ -22,6 +22,7 @@ func _initialize() -> void:
 func _run_checks() -> void:
 	game.set_process(false)
 	game.set("best", 1 << 30) # never overwrites a real best score
+	game.settings.keeps = false # nor the real settings
 	var parts := OS.get_cmdline_user_args()
 	if parts.is_empty():
 		parts = ["rules", "runs"]
@@ -39,6 +40,7 @@ func _run_checks() -> void:
 		_check_powers()
 		_check_fire_truck()
 		_check_touch()
+		_check_screens()
 		_check_small_mistakes()
 		_check_lane_changers()
 	if "runs" in parts:
@@ -117,10 +119,11 @@ func _check_steering() -> void:
 	drive(4.0)
 	expect(game.car.position.x >= game.road.edge(-1, game.car.distance) and absf(game.car.body.rotation.y) < PI / 2.0, "the car can't leave the road or turn around")
 
+	game.settings.lane_help = LaneCar.LaneHelp.OFF
 	var seen: Array[String] = []
 	for i in 3:
 		game._next_lane_help()
-		seen.append(game.lane_button.text)
+		seen.append(game.menus.lane_help_button.text)
 	expect("snap" in seen[0] and "straighten" in seen[1] and "off" in seen[2], "the button goes through the three lane help modes")
 
 
@@ -428,9 +431,73 @@ func _check_touch() -> void:
 	_touch(0, false, right)
 	_touch(1, false, left)
 	expect(steering and drift and game.car.held.is_empty(), "two fingers on the screen steer, drift and let go")
-	_touch(0, true, game.lane_button.get_global_rect().get_center())
-	expect(game.car.held.is_empty(), "touching the lane help button doesn't steer")
-	_touch(0, false, game.lane_button.get_global_rect().get_center())
+	_touch(0, true, game.pause_button.get_global_rect().get_center())
+	expect(game.car.held.is_empty(), "touching the pause button doesn't steer")
+	_touch(0, false, game.pause_button.get_global_rect().get_center())
+
+
+func _check_screens() -> void:
+	var menus: Menus = game.menus
+	game.show_menu()
+	drive(2.0)
+	expect(menus.start_screen.visible and not game.screen.visible and game.car.distance > 20.0 and game.traffic.vehicles.is_empty(), "the start screen shows the car on an empty road")
+	menus.get_node("%Play").pressed.emit()
+	expect(game.running and not menus.shade.visible and game.screen.visible and game.car.distance == 0.0, "Play starts a run")
+
+	drive(2.0)
+	var at: float = game.car.distance
+	game.car.press(LaneCar.RIGHT)
+	game.pause_button.pressed.emit()
+	expect(paused and menus.pause_screen.visible and game.car.held.is_empty(), "the pause button stops the game and lets go of the steering")
+	menus.get_node("%PauseSettings").pressed.emit()
+	var in_settings := menus.settings_screen.visible
+	menus.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	expect(in_settings and menus.pause_screen.visible and paused, "the phone's back button goes from the settings back to pause")
+	menus.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	drive(1.0)
+	var waited: bool = game.car.distance == at and "Get ready" in game.message_label.text
+	drive(1.0)
+	expect(not paused and waited and game.car.distance > at, "after a pause there is a moment to get ready")
+	menus.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	expect(paused and menus.pause_screen.visible, "the back button pauses while driving")
+	menus.get_node("%Restart").pressed.emit()
+	expect(game.running and not paused and game.car.distance == 0.0, "Restart begins a new run")
+	game.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	expect(paused, "the game pauses when another app comes in front")
+
+	fresh()
+	game.traffic._add_vehicle(LaneTraffic.KINDS[1], 0, 12.0, game.road)
+	drive(0.1)
+	while game.running:
+		game.step(STEP)
+	var named := menus.results_screen.visible and "a taxi" in menus.results_label.text
+	menus.get_node("%Again").pressed.emit()
+	var too_soon: bool = game.running
+	drive(1.0)
+	menus.get_node("%Again").pressed.emit()
+	expect(named and not too_soon and game.running, "the results say what you hit, and Drive again starts a new run")
+
+	var choice := GameSettings.new()
+	choice.lane_help = LaneCar.LaneHelp.OFF
+	choice.vibration = false
+	menus.show_choices(choice)
+	expect("off" in menus.lane_help_button.text and "off" in menus.vibration_button.text and "Steer back" in menus.lane_help_text.text, "the settings screen shows and explains the choices")
+	game._use_settings()
+	choice.path = "user://check_settings.cfg"
+	choice.save_file()
+	var again := GameSettings.new()
+	again.path = choice.path
+	again.load_file()
+	DirAccess.remove_absolute(choice.path)
+	expect(again.lane_help == LaneCar.LaneHelp.OFF and not again.vibration, "the settings are remembered")
+
+	var fits := true
+	for size: Vector2 in [Vector2(648, 1152), Vector2(1152, 648)]:
+		for each: Control in [menus.start_screen, menus.pause_screen, menus.settings_screen, menus.results_screen]:
+			var needs := each.get_combined_minimum_size()
+			fits = fits and needs.x <= size.x - 40.0 and needs.y <= size.y - 20.0
+	expect(fits, "every screen fits upright and sideways")
+	fresh()
 
 
 ## Mistakes that were found once and must not come back.
