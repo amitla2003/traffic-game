@@ -1,0 +1,23 @@
+name: Task or idea
+description: Something to build, change or find out
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should change, and why?
+      description: Describe it from the player's side if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How you can tell that it's finished.
+      placeholder: |
+        - [ ] ...
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Pictures, links, or things to keep in mind.
