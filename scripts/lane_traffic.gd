@@ -14,13 +14,20 @@ signal saved
 ## The car knocked a vehicle away with turbo.
 signal smashed
 
+## What a special truck throws on the road. LaneDrops does the throwing.
+enum Trick { NONE, TRASH, WATER }
+
 const KINDS: Array[Dictionary] = [
 	{"scene": preload("res://assets/Vehicle Models/suv.glb"), "half_width": 0.7, "half_length": 1.3},
 	{"scene": preload("res://assets/Vehicle Models/taxi.glb"), "half_width": 0.7, "half_length": 1.3},
 	{"scene": preload("res://assets/Vehicle Models/van.glb"), "half_width": 0.7, "half_length": 1.3},
 ]
 const GARBAGE_TRUCK := {
-	"scene": preload("res://assets/Vehicle Models/garbage-truck.glb"), "half_width": 0.75, "half_length": 1.7}
+	"scene": preload("res://assets/Vehicle Models/garbage-truck.glb"), "half_width": 0.75, "half_length": 1.7,
+	"trick": Trick.TRASH}
+const FIRE_TRUCK := {
+	"scene": preload("res://assets/Vehicle Models/firetruck.glb"), "half_width": 0.7, "half_length": 1.65,
+	"trick": Trick.WATER}
 
 
 class Vehicle:
@@ -32,7 +39,7 @@ class Vehicle:
 	var half_length: float
 	## Waits here if its lane ends before the car has passed it.
 	var stop_at: float = INF
-	var is_garbage_truck: bool = false
+	var trick: Trick = Trick.NONE
 	## Lanes without a vehicle in the same row, and the one that is sure to lead on.
 	var free_lanes: Array[int] = []
 	var open_lane: int = 0
@@ -58,10 +65,13 @@ class Vehicle:
 ## Overlap that still counts as clipping a corner and not as a crash.
 @export var corner: float = 0.35
 
-@export_group("Garbage truck")
+@export_group("Special trucks")
 @export var first_truck: float = 170.0
 @export var truck_every_min: float = 420.0
 @export var truck_every_max: float = 700.0
+@export var first_fire_truck: float = 450.0
+@export var fire_truck_every_min: float = 550.0
+@export var fire_truck_every_max: float = 900.0
 
 @export_group("Lane changers")
 @export var first_lane_changer: float = 300.0
@@ -77,6 +87,7 @@ var vehicles: Array[Vehicle] = []
 
 var _next_row: float = 0.0
 var _next_truck: float = 0.0
+var _next_fire_truck: float = 0.0
 var _open_lane: int = 0
 var _clock: float = 0.0
 
@@ -88,6 +99,7 @@ func reset() -> void:
 	vehicles.clear()
 	_next_row = first_row
 	_next_truck = first_truck
+	_next_fire_truck = first_fire_truck
 	_open_lane = 0
 
 
@@ -131,6 +143,9 @@ func _add_row(car: LaneCar, road: LaneRoad) -> void:
 		if i == 0 and _next_row >= _next_truck:
 			row.append(_add_vehicle(GARBAGE_TRUCK, blocked[i], _next_row, road))
 			_next_truck = _next_row + randf_range(truck_every_min, truck_every_max)
+		elif i == 0 and _next_row >= _next_fire_truck:
+			row.append(_add_vehicle(FIRE_TRUCK, blocked[i], _next_row, road))
+			_next_fire_truck = _next_row + randf_range(fire_truck_every_min, fire_truck_every_max)
 		elif i == 0 or randf() < lerpf(0.2, 0.85, hardness):
 			row.append(_add_vehicle(KINDS.pick_random(), blocked[i], _next_row, road))
 		else:
@@ -156,7 +171,7 @@ func _add_vehicle(kind: Dictionary, lane: int, at: float, road: LaneRoad) -> Veh
 	vehicle.half_width = kind.half_width
 	vehicle.half_length = kind.half_length
 	vehicle.stop_at = road.lane_end(lane, at) - vehicle.half_length - 2.0
-	vehicle.is_garbage_truck = kind == GARBAGE_TRUCK
+	vehicle.trick = kind.get("trick", Trick.NONE)
 	add_child(vehicle.node)
 	vehicles.append(vehicle)
 	return vehicle
@@ -165,8 +180,8 @@ func _add_vehicle(kind: Dictionary, lane: int, at: float, road: LaneRoad) -> Veh
 ## Lets one vehicle of a row start in the lane next to its own.
 func _add_lane_changer(row: Array[Vehicle], free_lanes: Array[int], road: LaneRoad) -> void:
 	for vehicle in row:
-		# Powerups land in the free lanes of a garbage truck's row, so that row stays as it is.
-		if vehicle.is_garbage_truck:
+		# Special trucks throw things in certain lanes of their row, so that row stays as it is.
+		if vehicle.trick != Trick.NONE:
 			return
 	for vehicle in row:
 		var starts: Array[int] = []
