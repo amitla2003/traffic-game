@@ -1,9 +1,10 @@
 extends SceneTree
 ## Plays the lane driving without a screen and checks the rules.
-## Run: godot --headless --path . -s res://tests/lane_run_check.gd
+## Run all:  godot --headless --path . -s res://tests/lane_run_check.gd
+## Run half: add "-- rules" or "-- runs" at the end. The halves can run at the same time.
 
 const STEP := 1.0 / 60.0
-const EXPECTED_CHECKS := 41
+const EXPECTED_CHECKS := {"rules": 38, "runs": 3}
 
 var game: Node3D
 var failures: int = 0
@@ -21,19 +22,27 @@ func _initialize() -> void:
 func _run_checks() -> void:
 	game.set_process(false)
 	game.set("best", 1 << 30) # never overwrites a real best score
-	_check_steering()
-	_check_speed()
-	_check_drift()
-	_check_contact()
-	_check_wheels()
-	_check_lane_changes()
-	_check_garbage_truck()
-	_check_powers()
-	_check_touch()
-	_check_always_a_way_through()
+	var parts := OS.get_cmdline_user_args()
+	if parts.is_empty():
+		parts = ["rules", "runs"]
+	var expected := 0
+	for part in parts:
+		expected += EXPECTED_CHECKS.get(part, 1)
+	if "rules" in parts:
+		_check_steering()
+		_check_speed()
+		_check_drift()
+		_check_contact()
+		_check_wheels()
+		_check_lane_changes()
+		_check_garbage_truck()
+		_check_powers()
+		_check_touch()
+	if "runs" in parts:
+		_check_always_a_way_through()
 	# A script error stops a check halfway, so also count that all of them ran.
-	var all_ran := checks == EXPECTED_CHECKS
-	print("RESULT: %d of %d checks ran, %d failed" % [checks, EXPECTED_CHECKS, failures])
+	var all_ran := checks == expected
+	print("RESULT: %d of %d checks ran, %d failed" % [checks, expected, failures])
 	quit(0 if all_ran and failures == 0 else 1)
 
 
