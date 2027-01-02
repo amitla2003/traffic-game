@@ -48,7 +48,13 @@ jobs:
           rm godot.zip
 
       - name: Import the models
-        run: timeout 300 ~/godot/godot --headless --path . --import
+        # This normally takes 10 seconds, but Godot sometimes hangs here. Then try again.
+        run: |
+          for try in 1 2 3; do
+            timeout --kill-after=10 45 ~/godot/godot --headless --path . --import && exit 0
+            echo "::warning::Importing stopped or hung on try $try"
+          done
+          exit 1
 
       - name: Run the checks
-        run: timeout 240 ~/godot/godot --headless --path . -s res://tests/lane_run_check.gd -- ${{ matrix.part }}
+        run: timeout --kill-after=10 240 ~/godot/godot --headless --path . -s res://tests/lane_run_check.gd -- ${{ matrix.part }}

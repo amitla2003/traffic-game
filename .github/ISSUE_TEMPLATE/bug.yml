@@ -1,0 +1,32 @@
+name: Bug
+description: Something in the game doesn't work as it should
+title: "Bug: "
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Also say what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else make it happen?
+      placeholder: |
+        1. Start a run
+        2. Drift to the right until the kerb
+        3. ...
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did you play?
+      options: [Android phone, PC, Somewhere else]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version?
+      placeholder: 0.3-prototype
