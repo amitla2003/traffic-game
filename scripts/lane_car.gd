@@ -54,6 +54,10 @@ var distance: float = 0.0
 var side_velocity: float = 0.0
 var drifting: bool = false
 var drift_time: float = 0.0
+## True for one step when a drift starts, also when it follows another one directly.
+var drift_started: bool = false
+## How long the last finished drift took.
+var last_drift_time: float = 0.0
 ## The kerb the car is touching: LEFT, RIGHT or 0 for none.
 var edge_side: int = 0
 ## Survives one crash.
@@ -63,6 +67,7 @@ var turbo_left: float = 0.0
 ## Sides being held, oldest first. Two sides at once is a drift towards the first one.
 var held: Array[int] = []
 
+var _drift_side: int = 0
 var _cruise: float = 0.0
 var _boost: float = 0.0
 var _recovering: float = 0.0
@@ -90,6 +95,9 @@ func reset() -> void:
 	side_velocity = 0.0
 	drifting = false
 	drift_time = 0.0
+	drift_started = false
+	last_drift_time = 0.0
+	_drift_side = 0
 	edge_side = 0
 	shield = false
 	turbo_left = 0.0
@@ -139,11 +147,15 @@ func lose_speed(speed_kept: float) -> void:
 
 
 func _update_drift(delta: float, direction: int) -> void:
-	var was_drifting := drifting
 	# Leaning against the kerb isn't a drift.
 	drifting = held.size() == 2 and edge_side != direction
+	var side := direction if drifting else 0
+	drift_started = drifting and side != _drift_side
+	if side != _drift_side and _drift_side != 0:
+		last_drift_time = drift_time
+	_drift_side = side
 	if drifting:
-		drift_time = drift_time + delta if was_drifting else 0.0
+		drift_time = 0.0 if drift_started else drift_time + delta
 		_recovering = drift_recovery
 	else:
 		_recovering = maxf(_recovering - delta, 0.0)

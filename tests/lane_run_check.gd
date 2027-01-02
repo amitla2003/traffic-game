@@ -4,7 +4,7 @@ extends SceneTree
 ## Run half: add "-- rules" or "-- runs" at the end. The halves can run at the same time.
 
 const STEP := 1.0 / 60.0
-const EXPECTED_CHECKS := {"rules": 38, "runs": 3}
+const EXPECTED_CHECKS := {"rules": 42, "runs": 3}
 
 var game: Node3D
 var failures: int = 0
@@ -38,6 +38,7 @@ func _run_checks() -> void:
 		_check_garbage_truck()
 		_check_powers()
 		_check_touch()
+		_check_small_mistakes()
 	if "runs" in parts:
 		_check_always_a_way_through()
 	# A script error stops a check halfway, so also count that all of them ran.
@@ -372,6 +373,38 @@ func _check_touch() -> void:
 	_touch(0, true, game.lane_button.get_global_rect().get_center())
 	expect(game.car.held.is_empty(), "touching the lane help button doesn't steer")
 	_touch(0, false, game.lane_button.get_global_rect().get_center())
+
+
+## Mistakes that were found once and must not come back.
+func _check_small_mistakes() -> void:
+	fresh()
+	game.car.press(LaneCar.LEFT)
+	_touch(0, true, root.get_visible_rect().size * 0.7)
+	game.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	expect(game.car.held.is_empty() and game._touches.is_empty(), "leaving the game lets go of the steering")
+
+	fresh()
+	plain_road()
+	game.car.press(LaneCar.RIGHT)
+	game.car.press(LaneCar.LEFT)
+	drive(0.8)
+	game.car.release(LaneCar.RIGHT)
+	game.car.press(LaneCar.RIGHT)
+	drive(0.1)
+	expect(game.car.drifting and game.car.drift_time < 0.2 and game.car.side_velocity < -2.0, "switching sides starts a new drift")
+	expect(game.combo > 1, "switching sides counts the finished drift")
+
+	fresh()
+	_place(0, 12.0)
+	while game.running:
+		game.step(STEP)
+		if game.running:
+			# Puts a powerup within reach exactly in the frame of the crash.
+			game.drops.reset()
+			var ahead: float = game.traffic.vehicles[0].distance - game.car.distance
+			var next: float = ahead - (game.car.speed + 0.1 - game.traffic.speed) * STEP
+			_drop(false, LaneDrops.Power.SHIELD, 2.1 if next < 2.6 else 30.0)
+	expect(not game.car.shield, "nothing can be picked up after a crash")
 
 
 ## A simple driver that always heads for the open lane. If it can't get far, the traffic isn't fair.

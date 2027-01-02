@@ -98,12 +98,21 @@ func _process(delta: float) -> void:
 	step(minf(delta, 0.05))
 
 
+func _notification(what: int) -> void:
+	# Letting go isn't reported while another app is in front, so let go right away.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		_touches.clear()
+		car.held.clear()
+
+
 func step(delta: float) -> void:
 	if running:
 		car.step(delta, road)
 		road.step(car.distance)
 		traffic.step(delta, car, road)
-		drops.step(delta, car, road, traffic)
+		# The crash may have just happened, and nothing counts after it.
+		if running:
+			drops.step(delta, car, road, traffic)
 		skid_marks.step(car)
 		_update_score(delta)
 		if car.distance > 90.0:
@@ -119,15 +128,16 @@ func _update_score(delta: float) -> void:
 		return
 	_double_left = maxf(_double_left - delta, 0.0)
 	_add_points(car.speed * delta)
-	if car.drifting:
+	if car.drifting and not car.drift_started:
 		# Holding a drift for longer is worth more and more.
 		_drift_points += _add_points(drift_points_per_second * (1.0 + car.drift_time) * combo * delta)
 		if car.drift_time > shortest_drift:
 			_show_message("Drift +%d" % _drift_points)
 	elif _drift_points > 0.0:
-		if car.drift_time > shortest_drift:
-			_say("%s +%d" % ["Long drift!" if car.drift_time > long_drift else "Drift!", _drift_points])
-			_raise_combo(2 if car.drift_time > long_drift else 1)
+		if car.last_drift_time > shortest_drift:
+			var long := car.last_drift_time > long_drift
+			_say("%s +%d" % ["Long drift!" if long else "Drift!", _drift_points])
+			_raise_combo(2 if long else 1)
 		_drift_points = 0.0
 	# A drift keeps the combo alive.
 	if not car.drifting:
