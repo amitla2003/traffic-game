@@ -1,14 +1,9 @@
 extends Node3D
-## One run from start to crash: input, score, combo, camera and the text on screen.
+## The game from the start screen to the crash: input, score, combo, camera and the text on screen.
 
 const BEST_FILE := "user://best_score.cfg"
 const COMBO_TIME := 4.0
 const MAX_COMBO := 5
-const LANE_HELP_NAMES := {
-	LaneCar.LaneHelp.SNAP: "snap",
-	LaneCar.LaneHelp.STRAIGHT: "straighten",
-	LaneCar.LaneHelp.OFF: "off",
-}
 
 @export var near_miss_points: float = 50.0
 @export var drift_points_per_second: float = 60.0
@@ -22,12 +17,20 @@ const LANE_HELP_NAMES := {
 @export var turbo_time: float = 3.0
 @export var double_time: float = 10.0
 @export var wet_time: float = 1.6
+## Seconds to get ready after a pause.
+@export var ready_time: float = 1.2
+## Pauses when another app or window comes in front.
+@export var pause_when_left: bool = true
 
 var score: float = 0.0
 var best: int = 0
 var combo: int = 1
 var running: bool = false
+## The start screen is open, with an empty road behind it.
+var in_menu: bool = false
+var settings := GameSettings.new()
 
+var _ready_left: float = 0.0
 var _combo_left: float = 0.0
 var _drift_points: float = 0.0
 var _double_left: float = 0.0
@@ -52,9 +55,9 @@ var _message_tween: Tween
 @onready var powers_label: Label = %Powers
 @onready var warning_label: Label = %Warning
 @onready var hint_label: Label = %Hint
-@onready var results: Control = %Results
-@onready var results_label: Label = %ResultsText
-@onready var lane_button: Button = %LaneButton
+@onready var pause_button: Button = %PauseButton
+@onready var screen: CanvasLayer = $Screen
+@onready var menus: Menus = $Menus
 
 
 func _ready() -> void:
@@ -67,19 +70,53 @@ func _ready() -> void:
 	drops.trash_smashed.connect(_on_smashed)
 	drops.picked_up.connect(_on_picked_up)
 	drops.splashed.connect(_on_splashed)
-	lane_button.pressed.connect(_next_lane_help)
+	pause_button.pressed.connect(pause)
+	menus.play_pressed.connect(_on_play_pressed)
+	menus.continue_pressed.connect(resume)
+	menus.main_menu_pressed.connect(show_menu)
+	menus.pause_pressed.connect(pause)
+	menus.lane_help_pressed.connect(_next_lane_help)
+	menus.vibration_pressed.connect(_switch_vibration)
 	if not DisplayServer.is_touchscreen_available():
 		hint_label.text = "Hold an arrow key to steer.\nHold one, then add the other to drift."
 	get_window().size_changed.connect(_fit_screen)
 	var file := ConfigFile.new()
 	if file.load(BEST_FILE) == OK:
 		best = file.get_value("score", "best", 0)
+	settings.load_file()
+	_use_settings()
 	_fit_screen()
-	_show_lane_help()
+	show_menu()
+
+
+## The start screen, with the car driving down an empty road behind it.
+func show_menu() -> void:
 	start()
+	running = false
+	in_menu = true
+	screen.hide()
+	menus.show_start(best)
+
+
+func pause() -> void:
+	if running and not get_tree().paused:
+		_let_go()
+		get_tree().paused = true
+		menus.show_pause()
+
+
+func resume() -> void:
+	get_tree().paused = false
+	menus.close()
+	_ready_left = ready_time
 
 
 func start() -> void:
+	get_tree().paused = false
+	in_menu = false
+	screen.show()
+	menus.close()
+	_ready_left = 0.0
 	score = 0.0
 	combo = 1
 	_combo_left = 0.0
@@ -92,7 +129,6 @@ func start() -> void:
 	drops.reset()
 	skid_marks.reset()
 	water_drops.clear()
-	results.hide()
 	hint_label.show()
 	message_label.modulate.a = 0.0
 	running = true
@@ -106,12 +142,24 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	# Letting go isn't reported while another app is in front, so let go right away.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
-		_touches.clear()
-		car.held.clear()
+		_let_go()
+		if pause_when_left:
+			pause()
+
+
+func _let_go() -> void:
+	_touches.clear()
+	car.held.clear()
 
 
 func step(delta: float) -> void:
-	if running:
+	if in_menu:
+		car.step(delta, road)
+		road.step(car.distance)
+	elif running and _ready_left > 0.0:
+		_ready_left -= delta
+		_show_message("Get ready" if _ready_left > 0.0 else "")
+	elif running:
 		car.step(delta, road)
 		road.step(car.distance)
 		traffic.step(delta, car, road)
@@ -181,6 +229,7 @@ func _lose_points(reason: String, cost: float) -> void:
 	score = maxf(score - cost, 0.0)
 	combo = 1
 	_shake = 0.25
+	_vibrate(60)
 	_say("%s -%d" % [reason, cost])
 
 
@@ -217,10 +266,11 @@ func _on_splashed() -> void:
 		_say("Splash! Slippery")
 
 
-func _on_crashed() -> void:
+func _on_crashed(into: String) -> void:
 	running = false
 	_since_crash = 0.0
 	_shake = 0.6
+	_vibrate(250)
 	car.smoke.emitting = true
 	car.flames.emitting = false
 	var points := int(score)
@@ -230,13 +280,14 @@ func _on_crashed() -> void:
 		var file := ConfigFile.new()
 		file.set_value("score", "best", best)
 		file.save(BEST_FILE)
-	results_label.text = "Crash!\n\nScore %d\n%s\n%d m\n\nTap or press Enter to drive again" % [
-		points, "New best!" if record else "Best %d" % best, int(car.distance)]
-	results.show()
+	menus.show_results("You hit %s\n\nScore %d\n%s\n%d m" % [
+		into, points, "New best!" if record else "Best %d" % best, int(car.distance)])
 	hint_label.hide()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if in_menu:
+		return
 	if event is InputEventScreenTouch:
 		_on_touch(event)
 	elif event.is_action_pressed("ui_left"):
@@ -266,6 +317,14 @@ func _on_touch(event: InputEventScreenTouch) -> void:
 			car.release(side)
 
 
+## A steering finger may land on a button of the results, so those also wait a moment.
+func _on_play_pressed() -> void:
+	if in_menu or running:
+		start()
+	else:
+		_try_restart()
+
+
 func _try_restart() -> void:
 	# A short pause, so a finger that was still steering doesn't skip the results.
 	if not running and _since_crash > 0.6:
@@ -273,12 +332,27 @@ func _try_restart() -> void:
 
 
 func _next_lane_help() -> void:
-	car.lane_help = ((car.lane_help + 1) % LANE_HELP_NAMES.size()) as LaneCar.LaneHelp
-	_show_lane_help()
+	settings.lane_help = ((settings.lane_help + 1) % Menus.LANE_HELP_NAMES.size()) as LaneCar.LaneHelp
+	_use_settings()
+	settings.save_file()
+	_say("Lane help: %s" % Menus.LANE_HELP_NAMES[settings.lane_help])
 
 
-func _show_lane_help() -> void:
-	lane_button.text = "Lane help:\n%s" % LANE_HELP_NAMES[car.lane_help]
+func _switch_vibration() -> void:
+	settings.vibration = not settings.vibration
+	_use_settings()
+	settings.save_file()
+	_vibrate(60)
+
+
+func _use_settings() -> void:
+	car.lane_help = settings.lane_help
+	menus.show_choices(settings)
+
+
+func _vibrate(milliseconds: int) -> void:
+	if settings.vibration:
+		Input.vibrate_handheld(milliseconds)
 
 
 func _show_message(text: String) -> void:

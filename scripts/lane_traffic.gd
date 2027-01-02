@@ -8,7 +8,7 @@ extends Node3D
 
 signal near_miss
 signal scraped
-signal crashed
+signal crashed(into: String)
 ## The shield took a crash.
 signal saved
 ## The car knocked a vehicle away with turbo.
@@ -18,19 +18,20 @@ signal smashed
 enum Trick { NONE, TRASH, WATER }
 
 const KINDS: Array[Dictionary] = [
-	{"scene": preload("res://assets/Vehicle Models/suv.glb"), "half_width": 0.7, "half_length": 1.3},
-	{"scene": preload("res://assets/Vehicle Models/taxi.glb"), "half_width": 0.7, "half_length": 1.3},
-	{"scene": preload("res://assets/Vehicle Models/van.glb"), "half_width": 0.7, "half_length": 1.3},
+	{"scene": preload("res://assets/Vehicle Models/suv.glb"), "name": "an SUV", "half_width": 0.7, "half_length": 1.3},
+	{"scene": preload("res://assets/Vehicle Models/taxi.glb"), "name": "a taxi", "half_width": 0.7, "half_length": 1.3},
+	{"scene": preload("res://assets/Vehicle Models/van.glb"), "name": "a van", "half_width": 0.7, "half_length": 1.3},
 ]
 const GARBAGE_TRUCK := {
-	"scene": preload("res://assets/Vehicle Models/garbage-truck.glb"), "half_width": 0.75, "half_length": 1.7,
+	"scene": preload("res://assets/Vehicle Models/garbage-truck.glb"), "name": "a garbage truck", "half_width": 0.75, "half_length": 1.7,
 	"trick": Trick.TRASH}
 const FIRE_TRUCK := {
-	"scene": preload("res://assets/Vehicle Models/firetruck.glb"), "half_width": 0.7, "half_length": 1.65,
+	"scene": preload("res://assets/Vehicle Models/firetruck.glb"), "name": "a fire truck", "half_width": 0.7, "half_length": 1.65,
 	"trick": Trick.WATER}
 
 
 class Vehicle:
+	var name: String
 	var node: Node3D
 	var wheels: Array[Node]
 	var distance: float
@@ -162,6 +163,7 @@ func _add_row(car: LaneCar, road: LaneRoad) -> void:
 
 func _add_vehicle(kind: Dictionary, lane: int, at: float, road: LaneRoad) -> Vehicle:
 	var vehicle := Vehicle.new()
+	vehicle.name = kind.name
 	vehicle.node = kind.scene.instantiate()
 	vehicle.node.rotation.y = PI
 	vehicle.node.position.x = road.lane_x(lane)
@@ -266,7 +268,7 @@ func _check_contact(car: LaneCar) -> void:
 				_knock_away(vehicle, car)
 				saved.emit()
 			else:
-				crashed.emit()
+				crashed.emit(vehicle.name)
 				return
 		elif ahead < 0.0 and not vehicle.passed:
 			vehicle.passed = true
