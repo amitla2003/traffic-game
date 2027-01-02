@@ -4,7 +4,7 @@ extends SceneTree
 ## Run half: add "-- rules" or "-- runs" at the end. The halves can run at the same time.
 
 const STEP := 1.0 / 60.0
-const EXPECTED_CHECKS := {"rules": 42, "runs": 3}
+const EXPECTED_CHECKS := {"rules": 45, "runs": 4}
 
 var game: Node3D
 var failures: int = 0
@@ -39,6 +39,7 @@ func _run_checks() -> void:
 		_check_powers()
 		_check_touch()
 		_check_small_mistakes()
+		_check_lane_changers()
 	if "runs" in parts:
 		_check_always_a_way_through()
 	# A script error stops a check halfway, so also count that all of them ran.
@@ -407,6 +408,56 @@ func _check_small_mistakes() -> void:
 	expect(not game.car.shield, "nothing can be picked up after a crash")
 
 
+func _check_lane_changers() -> void:
+	var signalled := true
+	var done := true
+	var clear := true
+	var seen := 0
+	for round_number in 12:
+		seed(500 + round_number)
+		fresh()
+		plain_road(-2, 2)
+		game.car._cruise = 14.0 + round_number * 2.5
+		game.traffic.first_lane_changer = 0.0
+		while seen <= round_number:
+			game.traffic.reset()
+			game.traffic._next_truck = INF
+			game.traffic._next_row = game.car.distance + 129.0
+			game.traffic._add_row(game.car, game.road)
+			for vehicle in game.traffic.vehicles:
+				if vehicle.changed < 1.0:
+					seen += 1
+		game.traffic._next_row = INF
+		var changer: LaneTraffic.Vehicle = null
+		for vehicle in game.traffic.vehicles:
+			if vehicle.changed < 1.0:
+				changer = vehicle
+		game.car.position.x = game.road.lane_x(changer.open_lane)
+		if changer.lane == changer.open_lane:
+			clear = false
+		var blinking := 0.0
+		for i in 60 * 30:
+			game.step(STEP)
+			if changer.signal_lights and changer.changed == 0.0 and (changer.distance - game.car.distance - 2.6) / (game.car.speed - 8.0) < game.traffic.signal_at:
+				blinking += STEP
+			if changer.changed > 0.0 and changer.changed < 1.0 and blinking < 1.0:
+				signalled = false
+			var seconds: float = (changer.distance - game.car.distance - 2.6) / (game.car.speed - 8.0)
+			if seconds > 0.0 and seconds < 1.4 and changer.changed < 1.0:
+				done = false
+			for other in game.traffic.vehicles:
+				if other != changer and absf(other.node.position.x - changer.node.position.x) < 1.4:
+					clear = false
+			if changer.passed:
+				break
+		if absf(changer.node.position.x - game.road.lane_x(changer.lane)) > 0.01 or not game.running:
+			done = false
+	game.traffic.first_lane_changer = 300.0
+	expect(signalled, "a car that changes lanes signals for a second first")
+	expect(done, "it is in its new lane at least 1.4 s before you reach it")
+	expect(clear, "it never blocks the way through or drives into another vehicle")
+
+
 ## A simple driver that always heads for the open lane. If it can't get far, the traffic isn't fair.
 func _check_always_a_way_through() -> void:
 	var worst := INF
@@ -416,6 +467,7 @@ func _check_always_a_way_through() -> void:
 	game.traffic.scraped.connect(count_scrape)
 	var on_road := true
 	var trucks := 0
+	var changers := {}
 	for round_number in 12:
 		seed(100 + round_number)
 		fresh(true)
@@ -432,6 +484,8 @@ func _check_always_a_way_through() -> void:
 				if vehicle.is_garbage_truck and vehicle != truck:
 					truck = vehicle
 					trucks += 1
+				if vehicle.changed < 1.0:
+					changers[vehicle] = true
 				var x: float = vehicle.node.position.x
 				if x - 0.7 < game.road.edge(-1, vehicle.distance) or x + 0.7 > game.road.edge(1, vehicle.distance):
 					on_road = false
@@ -442,6 +496,7 @@ func _check_always_a_way_through() -> void:
 	game.traffic.scraped.disconnect(count_scrape)
 	expect(crashes == 0 and scrapes[0] == 0 and worst > 2000.0, "12 runs of two minutes: a careful driver never touches a vehicle (%d crashes, %d scrapes, shortest %d m)" % [crashes, scrapes[0], worst])
 	expect(on_road, "traffic never drives where a lane has ended")
+	expect(changers.size() >= 60, "cars change lanes along the way (%d in 24 minutes)" % changers.size())
 	expect(trucks >= 36, "garbage trucks keep coming (%d in 24 minutes)" % trucks)
 
 

@@ -3,6 +3,8 @@ extends Node3D
 ## Puts rows of vehicles on the road and tells the game when the car passes or touches one.
 ## Every row leaves one lane open, at most one lane away from the last open one,
 ## so there is always a way through.
+## Some vehicles change lanes. They signal first and are done well before the car gets there.
+## That rule counts for the lanes they end up in.
 
 signal near_miss
 signal scraped
@@ -38,6 +40,10 @@ class Vehicle:
 	var touched: bool = false
 	var passed: bool = false
 	var closest: float = INF
+	## A lane changer drives in from_lane until it moves over to its own lane.
+	var from_lane: int = 0
+	var signal_lights: Node3D
+	var changed: float = 1.0
 
 
 @export var speed: float = 8.0
@@ -57,15 +63,27 @@ class Vehicle:
 @export var truck_every_min: float = 420.0
 @export var truck_every_max: float = 700.0
 
+@export_group("Lane changers")
+@export var first_lane_changer: float = 300.0
+## How many rows have one, at the start and once the run is at its hardest.
+@export var changers_easy: float = 0.25
+@export var changers_hard: float = 0.5
+## Seconds before the car reaches it: when it starts to signal, and when it starts to move.
+@export var signal_at: float = 3.6
+@export var change_at: float = 2.4
+@export var change_time: float = 0.8
+
 var vehicles: Array[Vehicle] = []
 
 var _next_row: float = 0.0
 var _next_truck: float = 0.0
 var _open_lane: int = 0
+var _clock: float = 0.0
 
 
 func reset() -> void:
 	for vehicle in vehicles:
+		_stop_signal(vehicle)
 		vehicle.node.queue_free()
 	vehicles.clear()
 	_next_row = first_row
@@ -74,6 +92,7 @@ func reset() -> void:
 
 
 func step(delta: float, car: LaneCar, road: LaneRoad) -> void:
+	_clock += delta
 	_next_row += speed * delta
 	while _next_row < car.distance + view_distance:
 		_add_row(car, road)
@@ -82,9 +101,12 @@ func step(delta: float, car: LaneCar, road: LaneRoad) -> void:
 		var before := vehicle.distance
 		vehicle.distance = maxf(before, minf(before + speed * delta, vehicle.stop_at))
 		vehicle.node.position.z = car.distance - vehicle.distance
+		if vehicle.changed < 1.0:
+			_change_lane(vehicle, delta, car, road)
 		for wheel: Node3D in vehicle.wheels:
 			wheel.rotate_object_local(Vector3.RIGHT, (vehicle.distance - before) / LaneCar.WHEEL_RADIUS)
 		if vehicle.distance < car.distance - 14.0:
+			_stop_signal(vehicle)
 			vehicle.node.queue_free()
 			vehicles.remove_at(i)
 	_check_contact(car)
@@ -97,7 +119,7 @@ func _add_row(car: LaneCar, road: LaneRoad) -> void:
 	var meeting := _next_row + speed * (_next_row - car.distance) / slow_closing
 	var lanes := road.lanes_between(_next_row - 5.0, meeting + 20.0)
 	_open_lane = clampi(_open_lane + randi_range(-1, 1), lanes.x, lanes.y)
-	var free: Array[int] = [_open_lane]
+	var free_lanes: Array[int] = [_open_lane]
 	var blocked: Array[int] = []
 	for lane in range(lanes.x, lanes.y + 1):
 		if lane != _open_lane:
@@ -112,10 +134,12 @@ func _add_row(car: LaneCar, road: LaneRoad) -> void:
 		elif i == 0 or randf() < lerpf(0.2, 0.85, hardness):
 			row.append(_add_vehicle(KINDS.pick_random(), blocked[i], _next_row, road))
 		else:
-			free.append(blocked[i])
+			free_lanes.append(blocked[i])
 	for vehicle in row:
-		vehicle.free_lanes = free
+		vehicle.free_lanes = free_lanes
 		vehicle.open_lane = _open_lane
+	if _next_row > first_lane_changer and randf() < lerpf(changers_easy, changers_hard, hardness):
+		_add_lane_changer(row, free_lanes, road)
 	# The car will be a bit faster by the time it gets here.
 	var closing := maxf(car.speed + 3.0 - speed, 6.0)
 	_next_row += closing * lerpf(row_time_easy, row_time_hard, hardness) + 3.4
@@ -136,6 +160,75 @@ func _add_vehicle(kind: Dictionary, lane: int, at: float, road: LaneRoad) -> Veh
 	add_child(vehicle.node)
 	vehicles.append(vehicle)
 	return vehicle
+
+
+## Lets one vehicle of a row start in the lane next to its own.
+func _add_lane_changer(row: Array[Vehicle], free_lanes: Array[int], road: LaneRoad) -> void:
+	for vehicle in row:
+		# Powerups land in the free lanes of a garbage truck's row, so that row stays as it is.
+		if vehicle.is_garbage_truck:
+			return
+	for vehicle in row:
+		var starts: Array[int] = []
+		for lane in free_lanes:
+			if absi(lane - vehicle.lane) == 1:
+				starts.append(lane)
+		if starts.is_empty():
+			continue
+		vehicle.from_lane = starts.pick_random()
+		vehicle.changed = 0.0
+		vehicle.node.position.x = road.lane_x(vehicle.from_lane)
+		vehicle.stop_at = minf(vehicle.stop_at, road.lane_end(vehicle.from_lane, vehicle.distance) - vehicle.half_length - 2.0)
+		vehicle.signal_lights = _build_signal(signi(vehicle.lane - vehicle.from_lane), vehicle.half_length)
+		add_child(vehicle.signal_lights)
+		return
+
+
+func _change_lane(vehicle: Vehicle, delta: float, car: LaneCar, road: LaneRoad) -> void:
+	var gap := vehicle.distance - car.distance - vehicle.half_length - car.half_length
+	var seconds_left := gap / maxf(car.speed - speed, 0.1)
+	if vehicle.changed > 0.0 or seconds_left < change_at:
+		vehicle.changed = minf(vehicle.changed + delta / change_time, 1.0)
+	var from := road.lane_x(vehicle.from_lane)
+	var to := road.lane_x(vehicle.lane)
+	vehicle.node.position.x = lerpf(from, to, smoothstep(0.0, 1.0, vehicle.changed))
+	# It points a little to the side while it moves over.
+	vehicle.node.rotation.y = PI - signf(to - from) * sin(vehicle.changed * PI) * 0.2
+	vehicle.signal_lights.position = vehicle.node.position
+	vehicle.signal_lights.visible = seconds_left < signal_at and fmod(_clock, 0.36) < 0.22
+	if vehicle.changed >= 1.0:
+		_stop_signal(vehicle)
+
+
+func _stop_signal(vehicle: Vehicle) -> void:
+	if vehicle.signal_lights:
+		vehicle.signal_lights.queue_free()
+		vehicle.signal_lights = null
+
+
+## Blinking lights on one side and an arrow above the roof, so it doesn't depend on colour.
+func _build_signal(side: int, half_length: float) -> Node3D:
+	var lights := Node3D.new()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("ffb000")
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for z: float in [half_length, -half_length]:
+		var lamp := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.28, 0.2, 0.2)
+		box.material = material
+		lamp.mesh = box
+		lamp.position = Vector3(side * 0.62, 0.62, z)
+		lights.add_child(lamp)
+	var arrow := MeshInstance3D.new()
+	var shape := PrismMesh.new()
+	shape.size = Vector3(0.9, 0.75, 0.12)
+	shape.material = material
+	arrow.mesh = shape
+	arrow.position = Vector3(side * 0.25, 2.1, 0)
+	arrow.rotation.z = -side * PI / 2.0
+	lights.add_child(arrow)
+	return lights
 
 
 func _check_contact(car: LaneCar) -> void:
@@ -178,4 +271,5 @@ func _scrape(car: LaneCar, vehicle: Vehicle, away: int) -> void:
 
 func _knock_away(vehicle: Vehicle, car: LaneCar) -> void:
 	vehicles.erase(vehicle)
+	_stop_signal(vehicle)
 	KnockAway.send(vehicle.node, 1 if vehicle.node.position.x >= car.position.x else -1)
