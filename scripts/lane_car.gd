@@ -34,6 +34,8 @@ const WHEEL_RADIUS := 0.3
 ## Grip with lane help off. Lower, so a short tap only turns the car a little.
 @export var free_grip: float = 14.0
 @export var snap_strength: float = 5.0
+## How much grip is left on wet tyres.
+@export var wet_grip: float = 0.3
 
 @export_group("Drift")
 ## The tail kicks out fast, then the car hangs in a slow slide that can be held.
@@ -63,6 +65,8 @@ var edge_side: int = 0
 ## Survives one crash.
 var shield: bool = false
 var turbo_left: float = 0.0
+## Seconds until the tyres are dry again after a splash.
+var wet_left: float = 0.0
 
 ## Sides being held, oldest first. Two sides at once is a drift towards the first one.
 var held: Array[int] = []
@@ -101,6 +105,7 @@ func reset() -> void:
 	edge_side = 0
 	shield = false
 	turbo_left = 0.0
+	wet_left = 0.0
 	position = Vector3.ZERO
 	body.transform = Transform3D.IDENTITY
 	smoke.emitting = false
@@ -196,6 +201,9 @@ func _update_side(delta: float, direction: int, road: LaneRoad) -> void:
 			wanted = side_velocity
 		if drift_recovery > 0.0:
 			grip = lerpf(grip, drift_grip, _recovering / drift_recovery)
+	wet_left = maxf(wet_left - delta, 0.0)
+	if wet_left > 0.0:
+		grip *= wet_grip
 	side_velocity = move_toward(side_velocity, wanted, grip * delta)
 	position.x += side_velocity * delta
 	_stay_on_road(road)

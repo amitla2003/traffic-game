@@ -21,6 +21,7 @@ const LANE_HELP_NAMES := {
 @export var trash_cost: float = 50.0
 @export var turbo_time: float = 3.0
 @export var double_time: float = 10.0
+@export var wet_time: float = 1.6
 
 var score: float = 0.0
 var best: int = 0
@@ -41,6 +42,8 @@ var _message_tween: Tween
 @onready var road: LaneRoad = $Road
 @onready var traffic: LaneTraffic = $Traffic
 @onready var drops: LaneDrops = $Drops
+@onready var splash: CPUParticles3D = $Car/Splash
+@onready var water_drops: WaterDrops = %WaterDrops
 @onready var skid_marks: SkidMarks = $SkidMarks
 @onready var camera: Camera3D = $Camera
 @onready var score_label: Label = %Score
@@ -63,6 +66,7 @@ func _ready() -> void:
 	drops.trash_hit.connect(_on_trash_hit)
 	drops.trash_smashed.connect(_on_smashed)
 	drops.picked_up.connect(_on_picked_up)
+	drops.splashed.connect(_on_splashed)
 	lane_button.pressed.connect(_next_lane_help)
 	if not DisplayServer.is_touchscreen_available():
 		hint_label.text = "Hold an arrow key to steer.\nHold one, then add the other to drift."
@@ -87,6 +91,7 @@ func start() -> void:
 	traffic.reset()
 	drops.reset()
 	skid_marks.reset()
+	water_drops.clear()
 	results.hide()
 	hint_label.show()
 	message_label.modulate.a = 0.0
@@ -203,6 +208,15 @@ func _on_picked_up(power: LaneDrops.Power) -> void:
 			_say("Double points!")
 
 
+func _on_splashed() -> void:
+	splash.restart()
+	water_drops.splash()
+	# Turbo flies over the puddle.
+	if not car.is_smashing():
+		car.wet_left = wet_time
+		_say("Splash! Slippery")
+
+
 func _on_crashed() -> void:
 	running = false
 	_since_crash = 0.0
@@ -292,6 +306,8 @@ func _update_text() -> void:
 		powers.append("Turbo %d" % ceili(car.turbo_left))
 	if _double_left > 0.0:
 		powers.append("Double points %d" % ceili(_double_left))
+	if car.wet_left > 0.0:
+		powers.append("Slippery")
 	powers_label.text = "  |  ".join(powers)
 	warning_label.text = _warning() if running else ""
 
@@ -300,8 +316,11 @@ func _warning() -> String:
 	var ending := road.ending_lane(car.distance, car.distance + car.speed * 2.0 + 10.0)
 	if ending and road.nearest_lane(car.position.x, Vector2i(-9, 9)) == ending.lane:
 		return "Lane ends: go %s" % ("left" if ending.side > 0 else "right")
-	if drops.truck_ahead(car):
-		return "Garbage truck! Watch for trash"
+	match drops.trick_ahead(car):
+		LaneTraffic.Trick.TRASH:
+			return "Garbage truck! Watch for trash"
+		LaneTraffic.Trick.WATER:
+			return "Fire truck! Watch for water"
 	return ""
 
 

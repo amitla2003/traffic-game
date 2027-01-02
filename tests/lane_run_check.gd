@@ -4,7 +4,7 @@ extends SceneTree
 ## Run half: add "-- rules" or "-- runs" at the end. The halves can run at the same time.
 
 const STEP := 1.0 / 60.0
-const EXPECTED_CHECKS := {"rules": 45, "runs": 4}
+const EXPECTED_CHECKS := {"rules": 50, "runs": 5}
 
 var game: Node3D
 var failures: int = 0
@@ -37,6 +37,7 @@ func _run_checks() -> void:
 		_check_lane_changes()
 		_check_garbage_truck()
 		_check_powers()
+		_check_fire_truck()
 		_check_touch()
 		_check_small_mistakes()
 		_check_lane_changers()
@@ -201,6 +202,7 @@ func _check_wheels() -> void:
 	fresh()
 	var kinds := LaneTraffic.KINDS.duplicate()
 	kinds.append(LaneTraffic.GARBAGE_TRUCK)
+	kinds.append(LaneTraffic.FIRE_TRUCK)
 	var right := true
 	for kind in kinds:
 		if game.traffic._add_vehicle(kind, 0, 60.0, game.road).wheels.size() != 4:
@@ -270,7 +272,7 @@ func _check_garbage_truck() -> void:
 		game.traffic._next_row = INF
 		var truck: LaneTraffic.Vehicle = null
 		for vehicle in game.traffic.vehicles:
-			if vehicle.is_garbage_truck:
+			if vehicle.trick == LaneTraffic.Trick.TRASH:
 				truck = vehicle
 		game.car.position.x = game.road.lane_x(truck.open_lane)
 		var known: Array[LaneDrops.Drop] = []
@@ -285,7 +287,7 @@ func _check_garbage_truck() -> void:
 					warned = false
 				if (drop.distance - game.car.distance) / game.car.speed < 1.4:
 					in_time = false
-				if drop.is_trash:
+				if drop.kind == LaneDrops.Kind.TRASH:
 					trash += 1
 					if absf(drop.x - game.road.lane_x(truck.open_lane)) < 0.1:
 						fair = false
@@ -301,19 +303,19 @@ func _check_garbage_truck() -> void:
 	fresh()
 	drive(5.0)
 	var before: float = game.car.speed
-	_drop(true, LaneDrops.Power.SHIELD)
+	_drop(LaneDrops.Kind.TRASH, LaneDrops.Power.SHIELD)
 	drive(1.5)
 	expect(game.running and game.car.speed < before * 0.95 and game.drops.drops.is_empty(), "hitting trash costs speed, and the run goes on")
 
 
-func _drop(is_trash: bool, power: LaneDrops.Power, ahead: float = 20.0) -> void:
-	var drop: LaneDrops.Drop = game.drops._add_drop(is_trash, power, game.car.position.x, game.car.distance + ahead, Vector3(0, 1, 0), game.car)
+func _drop(kind: LaneDrops.Kind, power: LaneDrops.Power, ahead: float = 20.0) -> void:
+	var drop: LaneDrops.Drop = game.drops._add_drop(kind, power, game.car.position.x, game.car.distance + ahead, Vector3(0, 1, 0), game.car)
 	drop.flight = 1.0
 
 
 func _check_powers() -> void:
 	fresh()
-	_drop(false, LaneDrops.Power.SHIELD)
+	_drop(LaneDrops.Kind.POWER, LaneDrops.Power.SHIELD)
 	drive(2.0)
 	expect(game.car.shield and game.car.bubble.visible and "Shield" in game.powers_label.text, "picking up a shield shows it around the car and on screen")
 	_place(0, 12.0)
@@ -326,10 +328,10 @@ func _check_powers() -> void:
 	fresh()
 	drive(5.0)
 	var before: float = game.car.speed
-	_drop(false, LaneDrops.Power.TURBO)
+	_drop(LaneDrops.Kind.POWER, LaneDrops.Power.TURBO)
 	drive(1.2)
 	_place(0, 25.0)
-	_drop(true, LaneDrops.Power.SHIELD, 30.0)
+	_drop(LaneDrops.Kind.TRASH, LaneDrops.Power.SHIELD, 30.0)
 	drive(1.5)
 	expect(game.running and game.car.speed > before + 10.0 and game.traffic.vehicles.is_empty() and game.drops.drops.is_empty(), "turbo is faster and smashes through vehicles and trash")
 	drive(3.0)
@@ -337,7 +339,7 @@ func _check_powers() -> void:
 
 	fresh()
 	drive(5.0)
-	_drop(false, LaneDrops.Power.DOUBLE)
+	_drop(LaneDrops.Kind.POWER, LaneDrops.Power.DOUBLE)
 	drive(1.5)
 	var points: float = game.score
 	var from: float = game.car.distance
@@ -349,6 +351,61 @@ func _check_powers() -> void:
 	from = game.car.distance
 	drive(1.0)
 	expect(absf((game.score - points) / (game.car.distance - from) - 1.0) < 0.01, "double points wears off")
+
+
+func _check_fire_truck() -> void:
+	var puddles := 0
+	var fair := true
+	var warned := true
+	var in_time := true
+	for round_number in 8:
+		seed(700 + round_number)
+		fresh()
+		plain_road()
+		game.car._cruise = 14.0 + round_number * 4.0
+		game.traffic._next_truck = INF
+		game.traffic._next_fire_truck = 0.0
+		game.traffic._next_row = game.car.distance + 129.0
+		game.traffic._add_row(game.car, game.road)
+		game.traffic._next_row = INF
+		var open: float = game.road.lane_x(game.traffic.vehicles[0].open_lane)
+		game.car.position.x = open
+		var known: Array[LaneDrops.Drop] = []
+		for i in 60 * 20:
+			game.step(STEP)
+			for drop in game.drops.drops:
+				if drop in known:
+					continue
+				known.append(drop)
+				puddles += 1
+				warned = warned and "Fire truck" in game.warning_label.text
+				in_time = in_time and (drop.distance - game.car.distance) / game.car.speed > 1.4
+				fair = fair and drop.kind == LaneDrops.Kind.WATER and absf(drop.x - open) > 0.1
+	expect(puddles >= 24, "fire trucks spray water on the road (%d puddles from 8 trucks)" % puddles)
+	expect(fair and warned and in_time, "there is a warning first, time to react, and a dry lane past the truck")
+
+	fresh()
+	plain_road()
+	drive(5.0)
+	var points: float = game.score
+	_drop(LaneDrops.Kind.WATER, LaneDrops.Power.SHIELD)
+	drive(1.3)
+	expect(game.car.wet_left > 0.0 and game.score > points and game.running and "Slippery" in game.powers_label.text, "a splash makes the car slippery, and costs no points")
+	var moved: Array[float] = []
+	for wet: float in [0.0, 5.0]:
+		game.car.position.x = -2.2
+		game.car.side_velocity = 0.0
+		game.car.wet_left = wet
+		game.car.press(LaneCar.RIGHT)
+		drive(0.25)
+		game.car.release(LaneCar.RIGHT)
+		moved.append(game.car.position.x + 2.2)
+	expect(moved[1] < moved[0] * 0.5, "wet tyres react slower (%.2f m instead of %.2f m)" % [moved[1], moved[0]])
+	fresh()
+	drive(2.0)
+	_drop(LaneDrops.Kind.WATER, LaneDrops.Power.SHIELD)
+	drive(5.0)
+	expect(game.car.wet_left == 0.0, "the tyres dry again")
 
 
 func _touch(finger: int, down: bool, at: Vector2) -> void:
@@ -404,7 +461,7 @@ func _check_small_mistakes() -> void:
 			game.drops.reset()
 			var ahead: float = game.traffic.vehicles[0].distance - game.car.distance
 			var next: float = ahead - (game.car.speed + 0.1 - game.traffic.speed) * STEP
-			_drop(false, LaneDrops.Power.SHIELD, 2.1 if next < 2.6 else 30.0)
+			_drop(LaneDrops.Kind.POWER, LaneDrops.Power.SHIELD, 2.1 if next < 2.6 else 30.0)
 	expect(not game.car.shield, "nothing can be picked up after a crash")
 
 
@@ -468,6 +525,9 @@ func _check_always_a_way_through() -> void:
 	var on_road := true
 	var trucks := 0
 	var changers := {}
+	var splashes: Array[int] = [0]
+	var count_splash := func() -> void: splashes[0] += 1
+	game.drops.splashed.connect(count_splash)
 	for round_number in 12:
 		seed(100 + round_number)
 		fresh(true)
@@ -481,7 +541,7 @@ func _check_always_a_way_through() -> void:
 			_steer_to_opening()
 			game.step(STEP)
 			for vehicle in game.traffic.vehicles:
-				if vehicle.is_garbage_truck and vehicle != truck:
+				if vehicle.trick == LaneTraffic.Trick.TRASH and vehicle != truck:
 					truck = vehicle
 					trucks += 1
 				if vehicle.changed < 1.0:
@@ -497,6 +557,8 @@ func _check_always_a_way_through() -> void:
 	expect(crashes == 0 and scrapes[0] == 0 and worst > 2000.0, "12 runs of two minutes: a careful driver never touches a vehicle (%d crashes, %d scrapes, shortest %d m)" % [crashes, scrapes[0], worst])
 	expect(on_road, "traffic never drives where a lane has ended")
 	expect(changers.size() >= 60, "cars change lanes along the way (%d in 24 minutes)" % changers.size())
+	game.drops.splashed.disconnect(count_splash)
+	expect(splashes[0] > 0, "the careful driver also got through with wet tyres (%d splashes)" % splashes[0])
 	expect(trucks >= 36, "garbage trucks keep coming (%d in 24 minutes)" % trucks)
 
 
