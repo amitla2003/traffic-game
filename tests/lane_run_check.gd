@@ -4,7 +4,7 @@ extends SceneTree
 ## Run half: add "-- rules" or "-- runs" at the end. The halves can run at the same time.
 
 const STEP := 1.0 / 60.0
-const EXPECTED_CHECKS := {"rules": 62, "runs": 5}
+const EXPECTED_CHECKS := {"rules": 66, "runs": 5}
 
 var game: Node3D
 var failures: int = 0
@@ -36,6 +36,7 @@ func _run_checks() -> void:
 		_check_contact()
 		_check_wheels()
 		_check_lane_changes()
+		_check_city()
 		_check_garbage_truck()
 		_check_powers()
 		_check_fire_truck()
@@ -256,6 +257,43 @@ func _check_lane_changes() -> void:
 		if warned and game.running and game.car.position.x < 0.6:
 			ends += 1
 	expect(ends == 3 and kept, "a lane that ends gives a warning and eases the car into the next one, in all three modes")
+
+
+func _check_city() -> void:
+	var kinds := LaneTraffic.KINDS.duplicate()
+	kinds.append(LaneTraffic.GARBAGE_TRUCK)
+	kinds.append(LaneTraffic.FIRE_TRUCK)
+	var wrong: Array[String] = []
+	for kind in kinds:
+		var model: Node3D = kind.scene.instantiate()
+		var size := LaneRoad.model_size(model)
+		if absf(size.x / 2.0 - kind.half_width) > 0.08 or absf(size.z / 2.0 - kind.half_length) > 0.08:
+			wrong.append("%s %s" % [kind.name, size / 2.0])
+		model.free()
+	expect(wrong.is_empty(), "every vehicle counts as big as it looks %s" % str(wrong))
+
+	fresh()
+	var road: LaneRoad = game.road
+	var seen := {}
+	var clear := true
+	var twice := false
+	var made: Array[int] = []
+	for i in 1100:
+		road.step(i * 12.0)
+		if i == 600 or i == 1099:
+			made.append(road._spare.values().reduce(func(sum: int, list: Array) -> int: return sum + list.size(), 0))
+		for piece in road._pieces:
+			for side: int in piece.sides:
+				var building := piece.buildings[side]
+				seen[building.scene] = true
+				var front := side * building.node.position.x - building.depth / 2.0
+				if front < side * road.edge(side, piece.index * 12.0) + 2.5:
+					clear = false
+				if building.scene == road._pick_building(piece.index + 1, side):
+					twice = true
+	expect(seen.size() == 19 and not twice, "all 19 buildings are used, never the same one twice in a row (%d)" % seen.size())
+	expect(clear, "buildings stay off the road and the pavement")
+	expect(made[1] <= made[0], "buildings are used again instead of piling up (%d spare after 7 km, %d after 13 km)" % made)
 
 
 func _check_garbage_truck() -> void:
